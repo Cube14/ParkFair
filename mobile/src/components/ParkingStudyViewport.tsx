@@ -42,13 +42,14 @@ export function ParkingStudyViewport({ selected, assigned, onSelection, onClose,
   }
 
   return <>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:14,paddingHorizontal:12}}>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,paddingHorizontal:8}}>
       <Control title="Isometric" emphasis={preset === 'axonometric'} disabled={!ready} onPress={() => switchPreset('axonometric')} />
       <Control title="Top-down" emphasis={preset === 'overhead'} disabled={!ready} onPress={() => switchPreset('overhead')} />
       <Control title={pan ? 'Switch to orbit' : 'Pan view'} disabled={!ready} onPress={() => { setPan(!pan); command('pan', !pan); }} />
       <Control title="Reset view" disabled={!ready} onPress={() => command('reset')} />
+      {!!selected && <Control title="Focus" disabled={!ready} onPress={() => command('focus', selected)} />}
     </View>
-    <View style={{height:Math.min(340,Math.round(height*.40)),backgroundColor:c.paper,borderTopWidth:1,borderColor:c.rule}}
+    <View style={{height:Math.min(332,Math.round(height*.39)),backgroundColor:c.paper,borderTopWidth:1,borderColor:c.rule}}
       onTouchStart={() => onDragging(true)} onTouchEnd={event => { if (!event.nativeEvent.touches.length) onDragging(false); }}
       onTouchCancel={() => onDragging(false)}>
       <WebView key={uri} ref={ref} source={{uri}} originWhitelist={[garageLab]} scrollEnabled={false} useExpoModulesBridge={false}
@@ -71,6 +72,7 @@ export function ParkingStudyViewport({ selected, assigned, onSelection, onClose,
     </View>
     <View style={{paddingHorizontal:12,paddingVertical:7}} accessibilityLiveRegion="polite">
       <Note>{ready ? pan ? 'Drag to pan. Switch to orbit to pinch or select.' : 'Drag to orbit · Pinch to zoom · Tap a bay' : 'Preparing the architectural study…'}</Note>
+      {ready && <Note>Vehicle size examples · SLOT 5 and SLOT 6</Note>}
     </View>
   </>;
 }

@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import layout from '../data/parkingStudy.json';
 import { Control, Display, Label, Note, useEditorial } from './Editorial';
+import { ParkingStudyViewport } from './ParkingStudyViewport';
 import { SignatureShell, StudioButton } from './Signature';
+import { useTheme } from '../theme';
 
 const { drawing, positions } = layout;
 const areaStyle = ({ x, y, width, depth }: typeof layout.building) => ({ left: x, top: y, width, height: depth });
@@ -22,12 +24,14 @@ function touchCenter(event: GestureResponderEvent) {
 
 export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => void; allocation?: string | null }) {
   const c = useEditorial();
+  const { isDark } = useTheme();
   const [size, setSize] = useState({ width: 0, height: drawingHeight });
   const [camera, setCamera] = useState(fitted);
   const current = useRef(fitted);
   const gesture = useRef<ReturnType<typeof touchCenter>>(undefined);
   const [dragging, setDragging] = useState(false);
-  const [mode, setMode] = useState<'drawing' | 'list'>('drawing');
+  const [mode, setMode] = useState<'drawing' | 'study' | 'list'>('drawing');
+  const [studyError, setStudyError] = useState(false);
   const [manual, setSelected] = useState<string>();
   const assigned = positions.find(bay => bay.name === allocation)?.name;
   const selected = manual ?? assigned;
@@ -35,6 +39,7 @@ export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => vo
   const info = selectedBay?.position === 'A' ? 'Inner tandem position' : selectedBay?.position === 'B' ? 'Outer tandem position' :
     selectedBay?.position === 'FULL' ? 'Whole flex slot' : selectedBay?.area === 'Outdoor' ? 'Perpendicular outdoor bay' : 'Covered parking';
   const showDrawing = useCallback(() => { setMode('drawing'); setDragging(false); }, [setMode, setDragging]);
+  const failStudy = useCallback(() => { showDrawing(); setStudyError(true); }, [showDrawing, setStudyError]);
   useFocusEffect(useCallback(() => showDrawing, [showDrawing]));
   const fit = Math.min(size.width / drawing.width, size.height / drawing.height);
   const scale = fit * camera.zoom;
@@ -77,15 +82,20 @@ export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => vo
     </View>
     <View style={{ marginHorizontal: 12, borderWidth: 1, borderColor: c.rule, backgroundColor: c.stone }}>
       <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap', paddingHorizontal: 10 }}>
+        {layout.approvedFor3D && Platform.OS === 'android' && <Control title="3D study" emphasis={mode === 'study'}
+          onPress={() => { setStudyError(false); setMode('study'); }} />}
         <Control title="2D drawing" emphasis={mode === 'drawing'} onPress={showDrawing} />
         <Control title="Accessible bay list" emphasis={mode === 'list'} onPress={() => { setDragging(false); setMode('list'); }} />
       </View>
+      {studyError && mode === 'drawing' && <View style={{paddingHorizontal:12}}><Note>3D study unavailable. Showing the 2D drawing.</Note></View>}
       {mode === 'drawing' && <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', paddingHorizontal: 10 }}>
           <Control title="Zoom out" disabled={camera.zoom <= 1} onPress={() => setView(camera.zoom / 1.35, camera.x, camera.y)} />
           <Control title="Zoom in" disabled={camera.zoom >= 2.7} onPress={() => setView(camera.zoom * 1.35, camera.x, camera.y)} />
           <Control title="Fit plan" onPress={() => setView(1, 0, 0)} />
       </View>}
-      {mode === 'list' ? <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
+      {mode === 'study' ? <ParkingStudyViewport key={isDark ? 'dark' : 'light'} selected={selected} assigned={assigned} onSelection={name => {
+        if (positions.some(bay => bay.name === name)) setSelected(name);
+      }} onDragging={setDragging} onClose={showDrawing} onError={failStudy} /> : mode === 'list' ? <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         {positions.map(bay => <Pressable key={bay.name} accessibilityRole="button" accessibilityState={{ selected: bay.name === selected }}
           onPress={() => setSelected(bay.name)} style={{ minHeight: 46, justifyContent: 'center', borderTopWidth: 1, borderColor: c.rule }}>
           <Note>{bay.name} · {bay.area}{bay.name === assigned ? ' · Your current allocation' : ''}</Note>

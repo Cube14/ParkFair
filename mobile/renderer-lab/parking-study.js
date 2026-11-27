@@ -1,27 +1,34 @@
-import { createStudyModel, studyCoordinates } from './parking-study-model.js?v=6b1';
+import { createStudyModel, studyCoordinates } from './parking-study-model.js?v=6b2-preview';
 
 const viewer = document.querySelector('#study');
 const params = new URLSearchParams(location.search);
 const palette = {};
 const motion = params.get('motion') === '1';
 const notify = (type, value) => window.ReactNativeWebView?.postMessage(JSON.stringify({ type, value }));
-const presets = { axonometric: '24deg 43deg 70m', overhead: '0deg 0.1deg 64m' };
+const presets = { axonometric: '18deg 36deg 66m', overhead: '0deg 0.1deg 65m' };
 let preset = 'axonometric';
 let mode = 'orbit';
 let objectUrl;
 let closed = false;
 let chooseBay;
 let updateAssignment;
+let focusBay;
 let drag;
 let pressed;
 
 function reset(next = preset) {
   preset = next;
-  viewer.cameraTarget = '0m 0m 0m';
+  viewer.cameraTarget = preset === 'axonometric' ? '.7m 0m 1.6m' : '0m 0m 0m';
   viewer.cameraOrbit = presets[preset];
   viewer.fieldOfView = '32deg';
   if (!motion) viewer.jumpCameraToGoal();
 }
+
+viewer.addEventListener('camera-change', () => {
+  if (!viewer.loaded) return;
+  const orbit = viewer.getCameraOrbit();
+  viewer.classList.toggle('overview', orbit.radius > 50 && orbit.phi > .30);
+});
 
 function reportReady(stats) {
   requestAnimationFrame(() => {
@@ -45,6 +52,7 @@ window.parkingStudyCommand = (action, value) => {
   if (action === 'reset') reset();
   if (action === 'select') chooseBay?.(value, false);
   if (action === 'assignment') updateAssignment?.(value);
+  if (action === 'focus') focusBay?.(value);
   if (action === 'pan') {
     mode = value ? 'pan' : 'orbit';
     viewer.toggleAttribute('camera-controls', !value);
@@ -66,7 +74,7 @@ viewer.addEventListener('pointermove', event => {
   const unit = span / viewer.clientHeight;
   const dx = (drag.x - event.clientX) * unit, dy = (drag.y - event.clientY) * unit;
   const yaw = camera.theta;
-  const bounded = value => Math.max(-9, Math.min(9, value));
+  const bounded = value => Math.max(-15, Math.min(15, value));
   viewer.cameraTarget = `${bounded(current.x + dx * Math.cos(yaw) + dy * Math.sin(yaw))}m 0m ${bounded(
     current.z - dx * Math.sin(yaw) + dy * Math.cos(yaw))}m`;
   viewer.jumpCameraToGoal();
@@ -84,7 +92,7 @@ async function setup() {
   }
   viewer.setAttribute('exposure', params.get('dark') === '1' ? '1.32' : '.83');
   viewer.setAttribute('interpolation-decay', motion ? '125' : '0');
-  const response = await fetch('parkingStudy.json?v=6b1');
+  const response = await fetch('parkingStudy.json?v=6b2-preview');
   if (!response.ok) throw new Error('Study layout unavailable');
   const layout = await response.json();
   if (layout.approvedFor3D !== true) throw new Error('The schematic is awaiting approval for 3D use');
@@ -95,6 +103,14 @@ async function setup() {
   let selected;
   let assigned;
   const known = new Map(bays.map(bay => [bay.name, bay]));
+  focusBay = name => {
+    const bay = known.get(name);
+    if (!bay) return;
+    const { theta, phi } = viewer.getCameraOrbit();
+    viewer.cameraTarget = `${x(bay.x+bay.width/2)}m .15m ${z(bay.y+bay.depth/2)}m`;
+    viewer.cameraOrbit = `${theta}rad ${phi}rad 22m`;
+    if (!motion) viewer.jumpCameraToGoal();
+  };
   const isPartOf = (bay, name) => bay.name === name || (known.get(name)?.position === 'FULL' && bay.physical === name);
   function repaint() {
     for (const [id, marker] of markers) {
@@ -125,8 +141,9 @@ async function setup() {
     marker.className = child ? 'bay tandem' : bay.area === 'Outdoor' ? 'bay outdoor' : 'bay';
     marker.textContent = child ? bay.position : bay.name;
     marker.slot = 'hotspot-' + bay.name.replace(' ', '-');
-    const fraction = child ? .70 : bay.position === 'FULL' ? .26 : bay.area === 'Outdoor' ? (Number(bay.name.slice(-1)) % 2 ? .32 : .67) : .50;
-    marker.dataset.position = `${x(bay.x + bay.width / 2)}m 0.1m ${z(bay.y + bay.depth * fraction)}m`;
+    const fraction = child ? .79 : bay.position === 'FULL' ? .22 : bay.area === 'Outdoor' ? (Number(bay.name.slice(-1)) % 2 ? .25 : .73) : .50;
+    const lane = bay.position === 'A' ? .30 : bay.position === 'B' ? .70 : .50;
+    marker.dataset.position = `${x(bay.x + bay.width * lane)}m 0.1m ${z(bay.y + bay.depth * fraction)}m`;
     marker.dataset.normal = '0m 1m 0m';
     marker.setAttribute('aria-label', bay.name + ', ' + bay.area);
     marker.setAttribute('aria-pressed', 'false');
@@ -137,12 +154,17 @@ async function setup() {
     markers.set(bay.name, marker);
     viewer.append(marker);
   }
-  for (const { name, x: nx, y: nz, height = .1 } of layout.markings) {
+  const landmarks = [
+    ['Entrance', layout.entrance, .05], ['Gate', layout.gate, .08], ['Walkway', layout.walkway, .06],
+    ['Siddha-A', { ...layout.building, width: layout.building.width * .48 }, 4.08],
+    ['Other building', layout.otherBuilding, .74],
+  ];
+  for (const [name, area, height] of landmarks) {
     const marker = document.createElement('span');
     marker.className = 'aisle';
     marker.textContent = name;
     marker.slot = 'hotspot-' + name;
-    marker.dataset.position = `${x(nx)}m ${height}m ${z(nz)}m`;
+    marker.dataset.position = `${x(area.x + area.width/2)}m ${height}m ${z(area.y + area.depth/2)}m`;
     marker.dataset.normal = '0m 1m 0m';
     viewer.append(marker);
   }
@@ -156,8 +178,9 @@ async function setup() {
     if (bay) chooseBay(bay.name);
   });
   viewer.addEventListener('load', () => {
+    viewer.classList.add('overview');
     reset();
-    reportReady({ triangles: result.triangles, bytes: result.model.size });
+    reportReady({ triangles: result.triangles, bytes: result.model.size, primitives: result.primitives });
   }, { once: true });
   viewer.addEventListener('error', () => notify('error'), { once: true });
   objectUrl = URL.createObjectURL(result.model);
