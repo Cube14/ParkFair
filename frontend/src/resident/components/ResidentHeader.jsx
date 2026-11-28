@@ -10,7 +10,7 @@ import {
 
 import { useTheme } from "../../context/theme";
 
-function ResidentHeader() {
+function ResidentHeader({ name, initials }) {
   const { theme, toggleTheme } =
     useTheme();
 
@@ -139,7 +139,7 @@ function ResidentHeader() {
                 font-black
               "
             >
-              Shivansh
+              {name}
             </motion.h1>
           </div>
 
@@ -318,7 +318,7 @@ function ResidentHeader() {
                 shadow-red-500/40
               "
             >
-              SS
+              {initials}
             </motion.div>
           </div>
         </div>

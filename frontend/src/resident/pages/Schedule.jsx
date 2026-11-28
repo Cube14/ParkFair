@@ -1,9 +1,7 @@
+import TimelineCard from "../components/dashboard/TimelineCard";
+
 function Schedule() {
-  return (
-    <div className="text-5xl font-black">
-      Schedule Page
-    </div>
-  );
+  return <TimelineCard full />;
 }
 
 export default Schedule;

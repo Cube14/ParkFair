@@ -6,9 +6,15 @@ import BottomNav from "../components/BottomNav";
 import ResidentSidebar from "../components/ResidentSidebar";
 
 import { useTheme } from "../../context/theme";
+import { useAuth } from "../../context/auth";
+import { useResidentAllocations } from "../services/residentAllocations";
 
 function ResidentLayout() {
   const { theme } = useTheme();
+  const { user } = useAuth();
+  const allocations = useResidentAllocations();
+  const name = user?.username ?? "Resident";
+  const initials = name.split(/[\s-]+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 
   return (
     <div
@@ -100,7 +106,7 @@ function ResidentLayout() {
           z-40
         "
       >
-        <ResidentSidebar />
+        <ResidentSidebar name={name} initials={initials} allocation={allocations.data} />
       </div>
 
       {/* CONTENT WRAPPER */}
@@ -115,7 +121,7 @@ function ResidentLayout() {
           min-h-screen
         "
       >
-        <ResidentHeader />
+        <ResidentHeader name={name} initials={initials} />
                 <main
           className="
             px-4
@@ -142,7 +148,7 @@ function ResidentLayout() {
               duration: 0.4,
             }}
           >
-            <Outlet />
+            <Outlet context={allocations} />
           </motion.div>
         </main>
       </div>

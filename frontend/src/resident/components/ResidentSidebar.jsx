@@ -45,7 +45,7 @@ const navItems = [
   },
 ];
 
-function ResidentSidebar() {
+function ResidentSidebar({ name, initials, allocation }) {
   return (
     <aside
       className="
@@ -238,7 +238,7 @@ function ResidentSidebar() {
                   font-bold
                 "
               >
-                SS
+                {initials}
               </div>
 
               <div>
@@ -247,7 +247,7 @@ function ResidentSidebar() {
                     font-semibold
                   "
                 >
-                  Shivansh
+                  {name}
                 </h3>
 
                 <p
@@ -256,7 +256,7 @@ function ResidentSidebar() {
                     text-zinc-500
                   "
                 >
-                  Flat 302
+                  Resident account
                 </p>
               </div>
             </div>
@@ -303,7 +303,7 @@ function ResidentSidebar() {
                     text-emerald-400
                   "
                 >
-                  Vehicle Inside Parking
+                  {allocation?.current?.parking.slot ?? (allocation ? "No current allocation" : "Parking status")}
                 </span>
               </div>
             </div>
@@ -447,7 +447,7 @@ function ResidentSidebar() {
                   tracking-wider
                 "
               >
-                Next Rotation
+                Next published allocation
               </p>
 
               <h2
@@ -458,7 +458,7 @@ function ResidentSidebar() {
                   font-black
                 "
               >
-                12 Days
+                {allocation?.next?.parking.slot ?? "—"}
               </h2>
 
               <p
@@ -469,9 +469,7 @@ function ResidentSidebar() {
                   text-zinc-500
                 "
               >
-                Your parking slot
-                will rotate in the
-                next cycle.
+                {allocation?.next?.cycle.name ?? "View the parking schedule for updates."}
               </p>
             </div>
           </div>

@@ -23,7 +23,9 @@ function CycleSelector() {
     api.get("/cycles", { signal: controller.signal }).then(({ data }) => {
       const entries = data.data ?? [];
       setCycles(entries);
-      if (entries.length) setSelectedCycle((current) => current ?? entries[0]);
+      if (entries.length) setSelectedCycle(current =>
+        entries.find(cycle => cycle._id === current?._id) ??
+        entries.find(cycle => cycle.status === "ACTIVE") ?? entries[0]);
     }).catch(() => {
       if (!controller.signal.aborted) console.error("Parking data request failed.");
     });
@@ -47,6 +49,7 @@ function CycleSelector() {
 
   return (
     <select
+      aria-label="Parking cycle"
       value={
         selectedCycle?._id || ""
       }

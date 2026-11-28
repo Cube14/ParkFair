@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import * as LottieModule from "lottie-react";
 
 const Lottie = LottieModule.default.default;
@@ -14,18 +15,13 @@ import {
 
 import parkingAnimation from "../../assets/lottie/parking.json";
 
-function ParkingStatusCard() {
-  const parkingStatus =
-    "INSIDE";
-
-  const slotNumber =
-    "A-07";
-
-  const vehicleNumber =
-    "RJ14AB1234";
-
-  const nextRotation =
-    "12 Days";
+function ParkingStatusCard({ data }) {
+  const navigate = useNavigate();
+  const parkingStatus = data?.parking?.status ?? "Unassigned";
+  const slotNumber = data?.parking?.slot ?? "No current allocation";
+  const vehicleNumber = data?.vehicle?.number ?? "No vehicle registered";
+  const remainingDays = data?.cycle?.remainingDays;
+  const nextRotation = remainingDays == null ? "—" : `${remainingDays} days`;
 
   return (
     <motion.section
@@ -194,12 +190,8 @@ function ParkingStatusCard() {
                 leading-relaxed
               "
             >
-              Your vehicle is currently
-              parked inside the society
-              premises under the active
-              parking cycle and retains
-              priority access until the
-              next scheduled rotation.
+              {data?.parking ? "This address comes from your effective parking allocation." :
+                "An effective allocation will appear here when it is available."}
             </p>
 
             {/* DETAILS GRID */}
@@ -351,7 +343,7 @@ function ParkingStatusCard() {
                       text-zinc-400
                     "
                   >
-                    Next Rotation
+                    Cycle time remaining
                   </span>
                 </div>
 
@@ -402,7 +394,7 @@ function ParkingStatusCard() {
                       text-zinc-400
                     "
                   >
-                    Priority
+                    Current cycle
                   </span>
                 </div>
 
@@ -417,14 +409,14 @@ function ParkingStatusCard() {
                     text-emerald-400
                   "
                 >
-                  HIGH
+                  {data?.cycle?.name ?? "No current cycle"}
                 </h3>
               </motion.div>
             </div>
 
             {/* CTA */}
 
-            <motion.button
+            <motion.button onClick={() => navigate("/resident/parking")}
               whileHover={{
                 scale: 1.03,
               }}

@@ -16,7 +16,7 @@ function VehicleCard({ data }) {
   const { vehicle, parking, cycle } = data ?? {};
   const parkingLabel = parking?.status === "OUTSIDE"
     ? "Outside parking"
-    : parking ? `Slot ${parking.slot}` : "Unassigned";
+    : parking?.slot ?? "Unassigned";
   return (
     <motion.section
       initial={{

@@ -8,6 +8,7 @@ import { useTheme } from "../context/theme";
 import { getThemeClasses } from "../utils/theme";
 
 import CycleSelector from "../components/CycleSelector";
+import SiddhaInventory from "../components/SiddhaInventory";
 
 import {
   ParkingCircle,
@@ -19,6 +20,9 @@ import {
 
 function ParkingLayout() {
   const [layout, setLayout] = useState(null);
+  const [inventory, setInventory] = useState(null);
+  const [inventoryError, setInventoryError] = useState(false);
+  const [dashboardCapacity, setDashboardCapacity] = useState(null);
 
   const { selectedCycle } =
     useCycle();
@@ -32,18 +36,43 @@ function ParkingLayout() {
   const cycleId = selectedCycle?._id;
 
   useEffect(() => {
+    const controller = new AbortController();
+    Promise.all(["/slots","/dashboard"].map(path => api.get(path, { signal: controller.signal })))
+      .then(([slots, dashboard]) => {
+        setInventory(slots.data);
+        setDashboardCapacity(dashboard.data.data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setInventoryError(true); });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     if (!cycleId) return undefined;
     const controller = new AbortController();
     api.get(`/cycles/${cycleId}/matrix`, { signal: controller.signal }).then(({ data }) => {
       setLayout({ cycleId, matrix: data.data, capacities: data.capacity ?? {} });
     }).catch(() => {
-      if (!controller.signal.aborted) setLayout({ cycleId, matrix: {}, capacities: {} });
+      if (!controller.signal.aborted) setLayout({ cycleId, matrix: {}, capacities: {}, failed: true });
     });
     return () => controller.abort();
   }, [cycleId]);
 
   const matrix = layout?.cycleId === cycleId ? layout?.matrix : null;
   const capacities = layout?.capacities ?? {};
+
+  if (inventoryError) return <p role="alert">Could not load parking inventory.</p>;
+  if (!inventory) return <p>Loading parking inventory…</p>;
+  if (inventory.domain === "SIDDHA_A") {
+    const positions = inventory.data.filter(slot => slot.isActive !== false);
+    const totals = matrix && !layout.failed ? {
+      maximum: dashboardCapacity.maximumCapacity,
+      effective: Object.values(capacities).reduce((sum, count) => sum + count, 0),
+      occupied: Object.values(matrix).flat().length,
+    } : !cycleId ? {
+      maximum: dashboardCapacity.maximumCapacity, effective: dashboardCapacity.totalCapacity, occupied: dashboardCapacity.activeCycleAssignments,
+    } : null;
+    return <SiddhaInventory slots={positions} totals={totals} style={styles} selector={<CycleSelector />} />;
+  }
 
   if (!selectedCycle) {
     return (

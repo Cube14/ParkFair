@@ -34,7 +34,7 @@ function HeroSection({ data }) {
   const parkingStatus =
         parking?.status || "--";
   const slot = 
-      parking?.slot || "Outside";
+      parking?.slot || "Unassigned";
   const remainingDays =   cycle?.remainingDays ?? "--";    
 
   const cycleName = cycle?.name || "--";
@@ -687,4 +687,4 @@ function HeroSection({ data }) {
   );
 }
 
-export default HeroSection; 
+export default HeroSection;

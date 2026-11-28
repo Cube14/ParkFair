@@ -12,7 +12,6 @@ import {
   Plus,
   Search,
   Pencil,
-  Trash2,
   CheckCircle2,
   Bike,
 } from "lucide-react";
@@ -37,6 +36,8 @@ function Vehicles() {
 
   const [loading, setLoading] =
     useState(true);
+  const [domain, setDomain] = useState();
+  const [saving, setSaving] = useState(false);
 
   const [showModal, setShowModal] =
     useState(false);
@@ -52,6 +53,7 @@ function Vehicles() {
       vehicleType: "CAR",
       flatId: "",
       isActive: true,
+      size: "",
     });
 
   const { theme } =
@@ -83,14 +85,14 @@ function Vehicles() {
 
   const loadFlats = useCallback(async () => {
     try {
-      const res =
-        await api.get("/flats");
+      const [res, slots] = await Promise.all([api.get("/flats"), api.get("/slots")]);
 
       setFlats(
         res.data.data ||
           res.data ||
           []
       );
+      setDomain(slots.data.domain);
     } catch {
       toast.error(
         "Failed to load flats"
@@ -113,6 +115,7 @@ function Vehicles() {
       vehicleType: "CAR",
       flatId: "",
       isActive: true,
+      size: "",
     });
 
     setShowModal(true);
@@ -133,20 +136,27 @@ function Vehicles() {
         "",
       isActive:
         vehicle.isActive,
+      size:vehicle.size ?? "",
     });
 
     setShowModal(true);
   };
 
+  const requiresSize = domain === "SIDDHA_A" && formData.vehicleType === "CAR";
   const saveVehicle =
     async () => {
+      if (saving || domain === undefined || (requiresSize && !formData.size)) return;
+      setSaving(true);
       try {
+        const { size, isActive, ...record } = formData;
+        const body = { ...record, ...(formData.vehicleType === "CAR" && size && {size}),
+          ...(editingVehicle && {isActive}) };
         if (
           editingVehicle
         ) {
           await api.put(
             `/vehicles/${editingVehicle._id}`,
-            formData
+            body
           );
 
           toast.success(
@@ -155,7 +165,7 @@ function Vehicles() {
         } else {
           await api.post(
             "/vehicles",
-            formData
+            body
           );
 
           toast.success(
@@ -172,32 +182,31 @@ function Vehicles() {
             ?.message ||
             "Save Failed"
         );
-      }
+      } finally { setSaving(false); }
     };
 
-  const deleteVehicle =
-    async (vehicleId) => {
+  const toggleVehicle =
+    async (vehicle) => {
+      const isActive = vehicle.isActive === false;
       if (
         !window.confirm(
-          "Delete this vehicle?"
+          isActive ? "Reactivate this vehicle?" : "Deactivate this vehicle?"
         )
       )
         return;
 
       try {
-        await api.delete(
-          `/vehicles/${vehicleId}`
-        );
+        await api.put(`/vehicles/${vehicle._id}`, { isActive });
 
         toast.success(
-          "Vehicle Deleted"
+          isActive ? "Vehicle reactivated" : "Vehicle deactivated"
         );
 
         loadVehicles();
 
-      } catch {
+      } catch (error) {
         toast.error(
-          "Delete Failed"
+          error.response?.data?.message ?? "Could not change vehicle status"
         );
       }
     };
@@ -643,6 +652,9 @@ function Vehicles() {
                     {
                       vehicle.vehicleType
                     }
+                    {vehicle.vehicleType === "CAR" && domain === "SIDDHA_A" && <span className={`ml-2 text-sm ${styles.muted}`}>
+                      {vehicle.size === "SMALL" ? "Small" : vehicle.size === "BIG" ? "Big" : "Unclassified"}
+                    </span>}
                   </td>
 
                   <td className="p-5">
@@ -689,18 +701,16 @@ function Vehicles() {
                           )
                         }
                       >
-                        <Pencil size={16} />
+                        <Pencil size={16} /><span className="sr-only">Edit {vehicle.vehicleNumber}</span>
                       </ActionButton>
 
                       <ActionButton
-                        variant="danger"
+                        variant="secondary"
                         onClick={() =>
-                          deleteVehicle(
-                            vehicle._id
-                          )
+                          toggleVehicle(vehicle)
                         }
                       >
-                        <Trash2 size={16} />
+                        {vehicle.isActive === false ? "Reactivate" : "Deactivate"}
                       </ActionButton>
                     </div>
                   </td>
@@ -732,6 +742,7 @@ function Vehicles() {
           <input
             type="text"
             placeholder="Vehicle Number"
+            aria-label="Vehicle number"
             value={
               formData.vehicleNumber
             }
@@ -753,6 +764,7 @@ function Vehicles() {
           />
 
           <select
+            aria-label="Vehicle type"
             value={
               formData.vehicleType
             }
@@ -779,9 +791,21 @@ function Vehicles() {
             <option value="BIKE">
               BIKE
             </option>
+            <option value="OTHER">OTHER</option>
           </select>
 
+          {requiresSize && <label className="grid gap-1">
+            Vehicle size
+            <select required value={formData.size} onChange={event => setFormData({ ...formData, size:event.target.value })}
+              className={`${styles.input} w-full rounded-xl border px-4 py-3`}>
+              <option value="">Classify this car</option>
+              <option value="SMALL">Small · tandem A/B or standard</option>
+              <option value="BIG">Big · whole flex slot or standard</option>
+            </select>
+          </label>}
+
           <select
+            aria-label="Registered flat"
             value={
               formData.flatId
             }
@@ -823,7 +847,7 @@ function Vehicles() {
             )}
           </select>
 
-          <div
+          {editingVehicle && <label
             className="
               flex
               items-center
@@ -851,7 +875,7 @@ function Vehicles() {
             <span>
               Active Vehicle
             </span>
-          </div>
+          </label>}
 
           <div
             className="
@@ -873,6 +897,7 @@ function Vehicles() {
             </ActionButton>
 
             <ActionButton
+              disabled={saving || domain === undefined || !formData.vehicleNumber.trim() || !formData.flatId || (requiresSize && !formData.size)}
               onClick={
                 saveVehicle
               }

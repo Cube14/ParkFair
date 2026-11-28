@@ -7,7 +7,6 @@ import QuickStats from "../components/dashboard/QuickStats";
 import ParkingStatusCard from "../components/dashboard/ParkingStatusCard";
 import VehicleCard from "../components/dashboard/VehicleCard";
 import TimelineCard from "../components/dashboard/TimelineCard";
-import NotificationPanel from "../components/dashboard/NotificationPanel";
 
 import residentService from "../services/residentService";
 
@@ -154,9 +153,7 @@ function Dashboard() {
             data={dashboard}
           />
 
-          <TimelineCard
-            data={dashboard}
-          />
+          <TimelineCard />
         </div>
 
         <div
@@ -170,9 +167,6 @@ function Dashboard() {
             data={dashboard}
           />
 
-          <NotificationPanel
-            data={dashboard}
-          />
         </div>
       </div>
 
