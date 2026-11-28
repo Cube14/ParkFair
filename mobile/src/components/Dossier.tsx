@@ -18,7 +18,7 @@ const steps = ['Prepare', 'Review', 'Confirm', 'Publish', 'Communicate'];
 const fields = { flatNumber: 'Flat', slotNumber: 'Bay', vehicleNumber: 'Vehicle', notes: 'Notes' };
 const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const blank = { flatNumber: '', slotNumber: '', vehicleNumber: '', notes: '' };
-type InventoryEntry = Row & ParkingAddress & { isActive?: boolean; flatId?: {flatNumber:string}; size?: VehicleSize };
+type InventoryEntry = Row & ParkingAddress & { isActive?: boolean; flatId?: {flatNumber:string}; vehicleType?: string; size?: VehicleSize; account?: {exists:boolean;isActive:boolean} };
 function Field({ label, value, set }: { label: string; value: string; set: (value: string) => void }) {
   const { colors } = useTheme();
   const { enabled } = useDesignPreview();
@@ -65,7 +65,7 @@ export default function Dossier() {
   });
   const registeredCars = useQuery({
     queryKey: ['allocation-admin', session?.user.id, 'registered-options', 'vehicleNumber'],
-    enabled: enabled && drawer && picker === 'slotNumber' && !!row.vehicleNumber,
+    enabled: drawer && picker === 'slotNumber' && !!(row.flatNumber || row.vehicleNumber),
     queryFn: ({signal}) => read<{data: InventoryEntry[]}>('/vehicles', signal),
   });
   const [index, setIndex] = useState<number | null>(null);
@@ -94,8 +94,13 @@ export default function Dossier() {
   const groups = new Map<number | null, typeof issues>();
   for (const issue of issues) groups.set(issue.row, [...(groups.get(issue.row) ?? []), issue]);
   const choices = picker ? inventory.data?.data.filter(item => item.isActive !== false && item[picker]?.toLowerCase().includes(term.trim().toLowerCase())
+    && (picker !== 'flatNumber' || !item.account?.exists || item.account.isActive)
     && (picker !== 'vehicleNumber' || !row.flatNumber || item.flatId?.flatNumber === row.flatNumber)) : undefined;
-  const registeredCar = registeredCars.data?.data.find(item => item.vehicleNumber === row.vehicleNumber);
+  const flatVehicles = registeredCars.data?.data.filter(item => item.isActive !== false && item.flatId?.flatNumber === row.flatNumber);
+  const registration = row.vehicleNumber?.trim().toUpperCase();
+  const registeredCar = registration ? flatVehicles?.find(item => item.vehicleNumber === registration) :
+    flatVehicles?.length === 1 ? flatVehicles[0] : undefined;
+  const selectedSize = registeredCar?.vehicleType === 'CAR' ? registeredCar.size ?? null : null;
   const otherLabels = rows.filter((_, i) => i !== index).map(item => item.slotNumber);
   const matchingRows = rows.map((item, i) => ({ item, i })).filter(({ item }) =>
     [item.flatNumber, item.slotNumber, item.vehicleNumber].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
@@ -427,17 +432,17 @@ export default function Dossier() {
             {inventory.isPending && <Note>Loading registered {fields[picker].toLowerCase()} options…</Note>}
             {inventory.isError && act('Retry inventory', () => { void inventory.refetch(); })}
             {choices?.length === 0 && <Note>No matching registered values.</Note>}
-            {enabled && picker === 'slotNumber' && <Note>{registeredCar?.size ? 'Compatible with ' + registeredCar.size.toLowerCase() + ' cars' : 'Select a classified vehicle to check size compatibility.'}</Note>}
+            {picker === 'slotNumber' && choices?.some(item=>item.position) && <Note>{selectedSize ? 'Compatible with ' + selectedSize.toLowerCase() + ' cars' : 'Select a classified car to see compatible Siddha-A addresses.'}</Note>}
             {choices?.map(item => {
-              const reason = enabled && picker === 'slotNumber' ? positionConflict(item, registeredCar ? registeredCar.size ?? null : undefined, otherLabels) : undefined;
+              const reason = picker === 'slotNumber' ? positionConflict(item, selectedSize, otherLabels) : undefined;
               const label = item[picker]!;
               return <View key={label}>
                 <Action label={label} disabled={!!reason} onPress={() => {
                   setRow({ ...row, [picker]: item[picker], ...(picker === 'flatNumber' && row.flatNumber !== item.flatNumber && {vehicleNumber: ''}) });
                   setPicker(undefined);
                 }} />
-                {enabled && picker === 'slotNumber' && item.position && <Note>{reason ?? positionDetail(item.position)}</Note>}
-                {enabled && picker === 'vehicleNumber' && <Note>{item.size ? item.size.toLowerCase() + ' car' : 'Size unclassified'}</Note>}
+                {picker === 'slotNumber' && item.position && <Note>{reason ?? positionDetail(item.position)}</Note>}
+                {picker === 'vehicleNumber' && <Note>{item.size ? item.size.toLowerCase() + ' car' : item.vehicleType === 'CAR' ? 'Size unclassified' : item.vehicleType}</Note>}
               </View>;
             })}
             {enabled && picker === 'vehicleNumber' && <Control title="Clear vehicle" onPress={() => {

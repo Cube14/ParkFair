@@ -63,6 +63,9 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
   assert.equal(slots.body.data.length, 20);
   assert.equal((await adminRequest("/slots?context=testing")).body.data[0].slotNumber, "OUT-5");
   assert.equal((await request("/slots?context=testing", { token: resident })).status, 403);
+  assert.equal((await request("/flats", { token: resident })).status, 403);
+  assert.equal((await request("/vehicles", { token: resident })).status, 403);
+  assert.equal((await request("/allocation-drafts", { token: resident })).status, 403);
   assert.equal((await adminRequest("/vehicles", { body: { flatId: flats[0]._id, vehicleNumber: "UNCLASSIFIED" } })).status, 400);
 
   await t.test("legacy writers serialize full versus tandem and reject duplicates and wrong sizes", async () => {
@@ -79,6 +82,9 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     const compete = async (i, number) => adminRequest("/assignments", { body: { cycleId: second,
       slotId: await slot(number), flatId: flats[i]._id, vehicleId: cars[i]._id } });
     assert.deepEqual((await Promise.all([compete(0, "SLOT 2A"), compete(2, "SLOT 2")])).map(result => result.status).sort(), [201,409]);
+    const standard = await cycle("Standard slot accepts Big", 4);
+    assert.equal((await adminRequest("/assignments", { body: { cycleId: standard, slotId: await slot("SLOT 3"),
+      flatId: flats[2]._id, vehicleId: cars[2]._id } })).status, 201);
   });
 
   await t.test("draft conflicts, publication, effective capacity and resident labels", async () => {
@@ -93,7 +99,11 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     const invalid = await adminRequest(draftPath + "/validate", { body: { revision: 2 } });
     assert.ok(invalid.body.issues.some(issue => issue.code === "TEST_POSITION"));
     assert.ok(invalid.body.issues.some(issue => issue.code === "TANDEM_CONFLICT"));
-    assert.equal((await upload(2, ["SLOT 1A", "SLOT 1B", "SLOT 2"])).status, 201);
+    assert.equal((await adminRequest(draftPath, { method: "PUT", body: { revision: 2,
+      rows: ["SLOT 1A", "SLOT 1B", "SLOT 2"].map((slotNumber, i) => ({
+        flatNumber: String(601 + i), slotNumber, vehicleNumber: `SYNTH-${i}`,
+      })),
+    } })).status, 200);
     const valid = await adminRequest(draftPath + "/validate", { body: { revision: 3 } });
     assert.deepEqual(valid.body.issues, []);
     assert.deepEqual(valid.body.coverage.capacity, { INSIDE: { total: 11, occupied: 3, available: 8 }, OUTSIDE: { total: 4, occupied: 0, available: 4 } });
@@ -108,6 +118,14 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal(capacity.totalCapacity, 15);
     assert.equal(capacity.maximumCapacity, 16);
     assert.equal(await NotificationOutbox.countDocuments({ publicationId }), 3);
+    const vehicleEdit = (vehicleId, body) => adminRequest(`/vehicles/${vehicleId}`, { method: "PUT", body });
+    assert.equal((await vehicleEdit(cars[0]._id, { size: "BIG" })).status, 409);
+    assert.equal((await vehicleEdit(cars[0]._id, { isActive: false })).status, 409);
+    assert.equal((await adminRequest(`/flats/${flats[0]._id}`, { method: "PUT", body: { isActive: false } })).status, 409);
+    assert.equal((await adminRequest("/slots", { body: { slotNumber: "OUT-6", side: "OUTSIDE", displayOrder: 106 } })).status, 409);
+    assert.equal((await request("/resident/schedule", { token: await login("qa-1") })).body.current.parking.slot, "SLOT 1B");
+    assert.equal((await request("/resident/schedule", { token: await login("qa-2") })).body.current.parking.slot, "SLOT 2");
+    assert.equal((await vehicleEdit(cars[0]._id, { vehicleNumber: "SYNTH-NEW" })).status, 409, "Legacy label is read from inventory");
     await assert.rejects(setSiddhaInventory(false), /addresses are referenced/);
 
     // Exercise read-side isolation even for an invalid historical record inserted outside the API.
@@ -117,5 +135,34 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     await Assignment.create({ cycleId: corruptCycle, flatId: flats[0]._id, vehicleId: cars[0]._id,
       slotId: testSlot._id, parkingType: "OUTSIDE", assignmentStatus: "COMPLETED" });
     assert.equal((await request("/resident/history", { token: resident })).body.history.length, 0);
+
+    const futureCycle = await cycle("Protected future chart", 1);
+    const future = await adminRequest("/allocation-drafts", { body: { cycleId: futureCycle,
+      rows: ["SLOT 1A", "SLOT 1B", "SLOT 3"].map((slotNumber, index) => ({
+        flatNumber: String(601 + index), vehicleNumber: `SYNTH-${index}`, slotNumber,
+      })),
+    } });
+    const futurePath = "/allocation-drafts/" + future.body.draft._id;
+    for (const action of ["validate", "approve"]) {
+      const review = await adminRequest(futurePath + "/" + action, { body: { revision: 1 } });
+      assert.equal(review.status, 200);
+      assert.deepEqual(review.body.issues, []);
+    }
+    assert.equal((await adminRequest(futurePath + "/publish", { body: { revision: 1 },
+      headers: { "Idempotency-Key": "siddha-test-future-pub" } })).status, 201);
+    assert.equal((await vehicleEdit(cars[2]._id, { size: "SMALL" })).status, 409, "Pending snapshot would fail activation");
+    assert.equal((await vehicleEdit(cars[2]._id, { vehicleNumber: "SYNTH-FUTURE" })).status, 409);
+    const upcoming = (await request("/resident/schedule", { token: await login("qa-2") })).body.next;
+    assert.equal(upcoming.parking.slot, "SLOT 3");
+
+    assert.equal((await adminRequest(`/cycles/${cycleId}/complete`, { method: "PUT" })).status, 200);
+    assert.equal((await adminRequest(`/flats/${flats[0]._id}`, { method: "PUT", body: { ownerName: "Fixture edited" } })).status, 200);
+    const remaining = (await adminRequest("/cycles")).body.data.filter(item => item.status === "PLANNED");
+    for (const item of remaining) {
+      assert.equal((await adminRequest(`/cycles/${item._id}/complete`, { method: "PUT" })).status, 200);
+    }
+    assert.equal((await vehicleEdit(cars[0]._id, { isActive: false })).status, 200);
+    const history = (await request("/resident/history", { token: resident })).body.history;
+    assert.deepEqual(history.filter(row => row.publication?.id === publicationId).map(row => [row.parking.slot, row.vehicle.number]), [["SLOT 1A", "SYNTH-0"]]);
   });
 });

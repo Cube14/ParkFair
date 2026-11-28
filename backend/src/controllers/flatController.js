@@ -6,6 +6,9 @@ const Flat = require("../models/Flat");
 const User = require("../models/User");
 const Vehicle = require("../models/Vehicle");
 const ParkingAssignment = require("../models/ParkingAssignment");
+const ParkingSlot = require("../models/ParkingSlot");
+const { DOMAIN } = require("../services/siddhaParking");
+const { openClaims } = require("../services/inventoryProtection");
 
 /*
 |--------------------------------------------------------------------------
@@ -16,7 +19,7 @@ const ParkingAssignment = require("../models/ParkingAssignment");
 const getAllFlats = async (req, res) => {
   const flats = await Flat.find().lean();
 
-  const users = await User.find({ role: "RESIDENT" }).select("flatId isActive").lean();
+  const users = await User.find({ role: "RESIDENT" }).select("flatId isActive username").lean();
 
   const vehicles = await Vehicle.find().lean();
 
@@ -41,6 +44,7 @@ const getAllFlats = async (req, res) => {
       account: {
         exists: !!user,
         userId: user?._id || null,
+        username: user?.username ?? null,
         isActive: Boolean(user && user.isActive !== false),
       },
     };
@@ -130,11 +134,22 @@ const getFlatHistory = async (req, res) => {
 
 const updateFlat = async (req, res) => {
   const data = await parkingWrite(async (session) => {
-    const flat = await Flat.findByIdAndUpdate(req.params.id, req.body, {
-      session, returnDocument: "after", runValidators: true,
-    });
+    const flat = await Flat.findById(req.params.id).session(session);
     if (!flat) throw new ApiError(404, "Flat not found.");
-    return flat;
+    const beforeNumber = flat.flatNumber;
+    const beforeActive = flat.isActive;
+    flat.set(req.body);
+    const renamed = beforeNumber !== flat.flatNumber;
+    if ((renamed || (beforeActive !== false && flat.isActive === false)) &&
+        await ParkingSlot.exists({ domain: DOMAIN, isActive: true }).session(session)) {
+      if ((await openClaims({ flatId: flat._id }, session)).assigned.length) {
+        throw new ApiError(409, "This flat is referenced by an effective, published or staged parking assignment.");
+      }
+      if (renamed && await ParkingAssignment.exists({ flatId: flat._id, flatNumber: { $exists: false } }).session(session)) {
+        throw new ApiError(409, "This flat number is used by historical assignments that do not have a saved flat label.");
+      }
+    }
+    return flat.save({ session });
   });
   res.json({ success: true, data });
 };

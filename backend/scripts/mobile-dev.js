@@ -6,9 +6,14 @@ const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 
 const [bind, keyPath, certPath, mongoPort = "27149"] = process.argv.slice(2);
+const webOrigin = process.env.PARKFAIR_MOBILE_WEB_ORIGIN ?? "";
 if (isIP(bind) !== 4 || !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(bind)
     || !keyPath || !certPath || !/^\d{1,5}$/.test(mongoPort)) {
   throw new Error("Usage: node scripts/mobile-dev.js <private IPv4> <TLS key> <TLS chain> [isolated Mongo port]");
+}
+if (webOrigin && (bind !== "127.0.0.1" || !/^https?:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(webOrigin) ||
+    Number(webOrigin.split(":").at(-1)) > 65535)) {
+  throw new Error("The isolated web origin must use a single explicit loopback address and port.");
 }
 Object.assign(process.env, {
   NODE_ENV: "development",
@@ -16,7 +21,7 @@ Object.assign(process.env, {
   WHATSAPP_ENABLED: "false",
   WHATSAPP_SEND_APPROVED: "false",
   ENABLE_DEV_RESETS: "false",
-  WEB_ORIGINS: "",
+  WEB_ORIGINS: webOrigin,
 });
 const app = require("../src/app");
 const User = require("../src/models/User");

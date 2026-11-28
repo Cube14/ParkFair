@@ -5,10 +5,8 @@ const Flat = require("../models/Flat");
 const { ApiError } = require("../middleware/apiErrors");
 const { parkingWrite } = require("../services/parkingWrite");
 const ParkingSlot = require("../models/ParkingSlot");
-const ParkingCycle = require("../models/ParkingCycle");
 const { DOMAIN, compatibility } = require("../services/siddhaParking");
-const { visibleAssignments } = require("../services/assignmentVisibility");
-const { currentCycle } = require("../services/cycleSelection");
+const { openClaims } = require("../services/inventoryProtection");
 
 async function getAllVehicles(req, res) {
   const data = await Vehicle.find().populate("flatId", "flatNumber ownerName");
@@ -42,17 +40,20 @@ async function updateVehicle(req, res) {
       if (!await Flat.exists({ _id: flatId }).session(session)) throw new ApiError(404, "Flat not found.");
       if (await hasHistory(vehicle._id, session)) throw new ApiError(409, "A vehicle with parking history cannot change flats.");
     }
-    const changed = (req.body.size && vehicle.size !== req.body.size) || (req.body.vehicleType && vehicle.vehicleType !== req.body.vehicleType);
+    const before = { size: vehicle.size, type: vehicle.vehicleType, number: vehicle.vehicleNumber, active: vehicle.isActive };
     vehicle.set(req.body);
-    if (changed && await ParkingSlot.exists({ domain: DOMAIN, isActive: true }).session(session)) {
+    const classified = before.size !== vehicle.size || before.type !== vehicle.vehicleType;
+    const renamed = before.number !== vehicle.vehicleNumber;
+    const deactivated = before.active !== false && vehicle.isActive === false;
+    if ((classified || renamed || deactivated) && await ParkingSlot.exists({ domain: DOMAIN, isActive: true }).session(session)) {
       if (vehicle.vehicleType === "CAR" && !vehicle.size) throw new ApiError(400, "Choose a Small or Big classification for this car.");
-      const effective = await currentCycle().session(session);
-      const staging = await ParkingCycle.distinct("_id", { status: "PLANNED", latestPublicationId: { $exists: false } }).session(session);
-      const assignments = await ParkingAssignment.find({ vehicleId: vehicle._id, assignmentStatus: "ACTIVE", $or: [
-        { cycleId: { $in: staging }, publicationId: { $exists: false } }, ...(effective ? [visibleAssignments(effective)] : []),
-      ] }).populate("slotId").session(session);
-      if (assignments.some(row => row.slotId?.domain === DOMAIN && compatibility(row.slotId, vehicle, true))) {
-        throw new ApiError(409, "This size conflicts with an effective or staged parking assignment. Correct the assignment first.");
+      const { assigned, pending } = await openClaims({ vehicleId: vehicle._id }, session);
+      if (pending.length || (deactivated && assigned.length) ||
+          (classified && assigned.some(row => row.slotId?.domain === DOMAIN && compatibility(row.slotId, vehicle, true)))) {
+        throw new ApiError(409, "This change conflicts with an effective, published or staged parking assignment. Review the allocation first.");
+      }
+      if (renamed && await ParkingAssignment.exists({ vehicleId: vehicle._id, vehicleNumber: { $exists: false } }).session(session)) {
+        throw new ApiError(409, "This registration is used by historical assignments that do not have a saved vehicle label.");
       }
     }
     return vehicle.save({ session });
