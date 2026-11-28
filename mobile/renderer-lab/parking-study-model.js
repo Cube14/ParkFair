@@ -28,14 +28,14 @@ export function createStudyModel(layout, palette) {
   define('edge', blend(palette.plate, palette.muted, .27), .78);
   define('plaza', blend(palette.stone, palette.muted, .09), .96);
   define('bay', palette.paper, .84);
-  define('column', blend(palette.plate, palette.muted, .45), .72);
-  define('beam', blend(palette.rule, palette.muted, .59), .61, .13);
+  define('column', blend(palette.stone, palette.muted, .36), .86);
+  define('beam', blend(palette.rule, palette.muted, .50), .77);
   define('stripe', palette.muted, .78);
   define('joint', palette.rule, 1);
-  define('accent', blend(palette.gold, palette.plate, .21), .59, .17);
-  define('canopy', blend(palette.stone, palette.muted, .32), .68);
+  define('accent', blend(palette.gold, palette.plate, .08), .55, .15);
+  define('canopy', blend(palette.stone, palette.muted, .20), .81);
   define('contact', blend(palette.plate, palette.muted, .40), 1);
-  define('road', blend(palette.plate, palette.muted, .48), .98);
+  define('road', blend(palette.plate, palette.muted, .42), .98);
   define('walk', blend(palette.stone, palette.gold, .13), .86);
   define('context', blend(palette.stone, palette.muted, .16), .93);
   define('carPaint', blend(palette.plate, palette.muted, .74), .38, .22);
@@ -104,8 +104,8 @@ export function createStudyModel(layout, palette) {
     const y = .046;
     rectangle('bay', bay, y, y + .011);
     const right = bay.x + bay.width, end = bay.y + bay.depth;
-    for (const edge of [bay.y, end - 1.1]) box('stripe', bay.x, edge, right, edge + 1.1, y + .012, y + .023);
-    for (const edge of [bay.x, right - 1.1]) box('stripe', edge, bay.y, edge + 1.1, end, y + .012, y + .023);
+    for (const edge of [bay.y, end - .85]) box('stripe', bay.x, edge, right, edge + .85, y + .012, y + .020);
+    for (const edge of [bay.x, right - .85]) box('stripe', edge, bay.y, edge + .85, end, y + .012, y + .020);
     if (bay.flex) {
       const mid = bay.x + bay.width / 2;
       for (const part of [.16, .40, .64]) box('stripe', mid, bay.y + bay.depth * part, mid + .8,
@@ -123,6 +123,7 @@ export function createStudyModel(layout, palette) {
   for (const y of [slab.y + 5, slab.y + slab.depth - 5]) {
     for (const x of [slab.x + 5, slab.x + slab.width - 5]) {
       box('contact', x - 4, y - 3, x + 6, y + 5, .035, .039);
+      box('beam', x - 2.75, y - 2.75, x + 2.75, y + 2.75, .039, .17);
       box('column', x - 2.2, y - 2.2, x + 2.2, y + 2.2, .039, 2.27);
       box('column', x - 1.8, y - 1.8, x + 1.8, y + 1.8, 2.45, 3.78);
     }
@@ -131,7 +132,11 @@ export function createStudyModel(layout, palette) {
   }
   rectangle('canopy', slab, 2.27, 2.47);
   rectangle('canopy', inset(slab, 1, 1), 3.78, 4.04);
-  rectangle('joint', inset(slab, 2.7, 3), 4.04, 4.055);
+  rectangle('plaza', inset(slab, 2.7, 3), 4.04, 4.055);
+  for (const fraction of [.33, .66]) {
+    const seam = slab.y + slab.depth * fraction;
+    box('joint', slab.x + 3, seam, slab.x + slab.width - 3, seam + .55, 4.055, 4.059);
+  }
 
   const edgeX = building.x + building.width - 1.1;
   const columnLines = [roadside[0].y - 5, ...roadside.map(bay => bay.y + bay.depth + 2.8)];
@@ -190,9 +195,10 @@ export function createStudyModel(layout, palette) {
       for (let i = 0; i < 3; i++) mesh.normals.push(...normal.map(n=>n/magnitude));
     }
     box('contact', cx-length*.53, cz-width*.57, cx+length*.53, cz+width*.57, .077, .081);
-    loft(paint, .14, .43, [1,1], [.93,.92]);
-    loft('glass', .43, .70, [.54,.83], [.38,.63], -.05);
-    loft(paint, .697, .74, [.38,.63], [.35,.58], -.05);
+    loft(paint, .14, .30, [.94,.94], [1,1]);
+    loft(paint, .30, .43, [1,1], [.90,.90]);
+    loft('glass', .43, .70, [.56,.81], [.38,.59], -.05);
+    loft(paint, .697, .74, [.38,.59], [.34,.54], -.05);
     for (const axle of [-.30,.32]) {
       for (const side of [-1,1]) {
         const wheel = groups.get('rubber');
@@ -208,6 +214,7 @@ export function createStudyModel(layout, palette) {
     }
     for (const side of [-1,1]) {
       box('trim', cx+length*.40, cz+width*(side*.32-.10), cx+length*.47, cz+width*(side*.32+.10), .38, .435);
+      box('trim', cx-length*.47, cz+width*(side*.32-.09), cx-length*.42, cz+width*(side*.32+.09), .35, .399);
     }
   }
   for (const name of ['SLOT 5A','SLOT 5B']) car(bays.find(bay=>bay.name===name), 'carPaint', .78);
@@ -249,5 +256,5 @@ export function createStudyModel(layout, palette) {
   const bin = new Uint32Array([offset, 0x004e4942]);
   const model = new Blob([header, manifest, padding, bin, ...chunks], { type: 'model/gltf-binary' });
   return { model, triangles, primitives: document.meshes[0].primitives.length, bayColor: groups.get('bay').pbrMetallicRoughness.baseColorFactor,
-    accentColor: groups.get('accent').pbrMetallicRoughness.baseColorFactor, selectionColor: [...blend(palette.paper, palette.gold, .28), 1] };
+    accentColor: groups.get('accent').pbrMetallicRoughness.baseColorFactor, selectionColor: [...blend(palette.paper, palette.muted, .22), 1] };
 }
