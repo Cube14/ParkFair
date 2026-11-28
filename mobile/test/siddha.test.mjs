@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { positionConflict } from '../src/parkingCompatibility.ts';
+import { positionConflict } from '../src/parkingCompatibility.js';
 import { createStudyModel, studyCoordinates } from '../renderer-lab/parking-study-model.js';
 
 const layout = JSON.parse(readFileSync(new URL('../src/data/parkingStudy.json', import.meta.url), 'utf8'));

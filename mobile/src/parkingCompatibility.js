@@ -1,8 +1,10 @@
-export type VehicleSize = 'SMALL' | 'BIG';
-export type Position = 'FULL' | 'A' | 'B' | 'SINGLE' | 'TEST';
-export type ParkingAddress = { slotNumber?: string; physicalSlotNumber?: string; position?: Position };
+// @ts-check
+/** @typedef {'SMALL' | 'BIG'} VehicleSize */
+/** @typedef {'FULL' | 'A' | 'B' | 'SINGLE' | 'TEST'} Position */
+/** @typedef {{slotNumber?: string, physicalSlotNumber?: string, position?: Position}} ParkingAddress */
 
-export function positionDetail(position?: Position) {
+/** @param {Position} [position] */
+export function positionDetail(position) {
   switch (position) {
     case 'FULL': return 'Whole flex slot · Big car';
     case 'A': return 'Inner tandem position · Small car';
@@ -12,7 +14,12 @@ export function positionDetail(position?: Position) {
   }
 }
 
-export function positionConflict(slot: ParkingAddress, size: VehicleSize | null | undefined, otherLabels: readonly string[]) {
+/**
+ * @param {ParkingAddress} slot
+ * @param {VehicleSize | null | undefined} size
+ * @param {readonly string[]} otherLabels
+ */
+export function positionConflict(slot, size, otherLabels) {
   if (slot.position === 'TEST') return 'Administrator test only';
   if (!slot.position || !slot.slotNumber) return undefined;
   if (size === null) return 'Classify the vehicle before assigning it';
