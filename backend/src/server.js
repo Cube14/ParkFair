@@ -1,5 +1,7 @@
 const localDevelopment = process.env.npm_lifecycle_event === "dev";
-require("dotenv").config({ path: localDevelopment ? ".env.development" : ".env", quiet: true });
+if (process.env.NODE_ENV !== "production") {
+  require("dotenv").config({ path: localDevelopment ? ".env.development" : ".env", quiet: true });
+}
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const validateEnv = require("./config/env");
@@ -24,7 +26,7 @@ async function start() {
       return;
     }
     const app = require("./app");
-    const server = app.listen(port, () => console.log("ParkFair API listening."));
+    const server = app.listen(port, "0.0.0.0", () => console.log("ParkFair API listening."));
     server.on("error", async () => {
       console.error("ParkFair API could not bind its listener.");
       process.exitCode = 1;

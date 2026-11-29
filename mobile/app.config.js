@@ -7,6 +7,20 @@ const { withDangerousMod } = require('expo/config-plugins');
 module.exports = ({ config }) => {
   const root = process.env.PARKFAIR_DEBUG_TLS_CA;
   const host = process.env.PARKFAIR_DEBUG_TLS_HOST;
+  if (process.env.PARKFAIR_PILOT === '1' || process.env.EAS_BUILD_PROFILE === 'pilot') {
+    if (root || host) throw new Error('The pilot cannot include workstation TLS settings.');
+    try {
+      const url = new URL(process.env.EXPO_PUBLIC_API_URL ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash ||
+          !/^\/api\/?$/.test(url.pathname) || !url.hostname.includes('.') ||
+          isIP(url.hostname.replace(/^\[|\]$/g, '')) ||
+          /\.(?:localhost|local|internal|lan|test|invalid|example)\.?$/i.test(url.hostname)) throw new Error();
+    } catch {
+      throw new Error('Set EXPO_PUBLIC_API_URL to the hosted public HTTPS origin followed by /api.');
+    }
+    if (config.ios?.infoPlist) delete config.ios.infoPlist.NSLocalNetworkUsageDescription;
+    return config;
+  }
   if (!root && !host) return config;
   if (!root || isIP(host) !== 4 || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
     throw new Error('Set PARKFAIR_DEBUG_TLS_CA and PARKFAIR_DEBUG_TLS_HOST to a development CA and private IPv4 address.');

@@ -69,7 +69,7 @@ function HeroSection({ data }) {
     >
       {/* VIDEO */}
 
-      <video
+      {nightDriveVideo && <video
         autoPlay
         muted
         loop
@@ -88,7 +88,7 @@ function HeroSection({ data }) {
           src={nightDriveVideo}
           type="video/mp4"
         />
-      </video>
+      </video>}
 
       {/* OVERLAY */}
 
@@ -675,10 +675,10 @@ function HeroSection({ data }) {
                 max-w-[700px]
               "
             >
-                <Lottie
+                {dashboardHud && <Lottie
                   animationData={dashboardHud}
                   loop
-                />
+                />}
             </motion.div>
           </div>
         </div>

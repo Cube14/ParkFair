@@ -6,6 +6,7 @@ import { ApiError, type ResidentAllocation } from '../api';
 import { parkingKeys, type Allocation } from '../parkingClient';
 import { useSession } from '../session';
 import { useTheme } from '../theme';
+import { garageArtwork } from '../garageArtwork';
 import { Control, Display, EditorialFrame, Label, LedgerLink, Note, TimelineEntry, useDesignPreview, useEditorial } from './Editorial';
 import { SceneStatus, SignatureHome } from './Signature';
 import { ArchitecturalPlan } from './ArchitecturalPlan';
@@ -96,7 +97,8 @@ export function ResidentParking() {
       notice={offline && snapshot.data ? 'Offline snapshot · ' + new Date(snapshot.data.syncedAt).toLocaleString() + '. Confirm before parking.' : undefined}
       onPlan={() => setPlan(true)} onRefresh={refresh} onGarage={() => router.push('/garage')} />;
   }
-  if (enabled) return <ArchitecturalPlan allocation={current?.parking?.slot} onReturn={() => setPlan(false)} />;
+  if (plan && (enabled || current?.parking?.physicalSlot)) return <ArchitecturalPlan
+    allowStudy={enabled} allocation={display?.parking?.slot} onReturn={() => setPlan(false)} />;
   return <Screen previewTabbed title={plan ? 'Parking plan' : 'Motor Court'}>
     {offline && snapshot.data ? <><Copy>Offline snapshot · synced {new Date(snapshot.data.syncedAt).toLocaleString()}. Confirm before parking.</Copy>
       <Action label="Reconnect" onPress={() => { void result.refetch(); void schedule.refetch(); }} /></> : <QueryStatus query={result} />}
@@ -115,8 +117,8 @@ export function ResidentParking() {
       <Copy>Sample bays · A1, A2, A3, B1, B2 and B3.</Copy>
       <Copy>Refer to on-site signage for your verified bay location.</Copy>
     </> : <>
-      <Image source={require('../../assets/garage-preview.jpg')} accessibilityLabel="Illustrative concept car in a concrete garage"
-        style={{ width: '100%', height: 220, backgroundColor: colors.surface }} resizeMode="cover" />
+      {garageArtwork && <Image source={garageArtwork} accessibilityLabel="Illustrative concept car in a concrete garage"
+        style={{ width: '100%', height: 220, backgroundColor: colors.surface }} resizeMode="cover" />}
       <Copy>Illustrative garage · <Link href="/garage" style={{ color: colors.action }}>Open private garage</Link></Copy>
       <Copy>Next published allocation</Copy>
       {schedule.isSuccess ? (schedule.data.next ? <AllocationLine allocation={schedule.data.next} /> : <Copy>No upcoming allocation.</Copy>) :
@@ -136,9 +138,11 @@ export function ResidentGarage() {
   if (enabled) return <SignatureGarage registration={result.isSuccess ? result.data.vehicle?.number : undefined}
     status={result.isPending ? 'Loading vehicle…' : result.isError ? 'Vehicle unavailable' : undefined} />;
   return <Screen title="Private garage">
-    <Image source={require('../../assets/garage-preview.jpg')} accessibilityLabel="Illustrative concept vehicle"
-      resizeMode="cover" style={{ width: '100%', height: 250, backgroundColor: colors.surface }} />
-    <Copy>Garage photograph · static preview</Copy>
+    {garageArtwork ? <>
+      <Image source={garageArtwork} accessibilityLabel="Illustrative concept vehicle"
+        resizeMode="cover" style={{ width: '100%', height: 250, backgroundColor: colors.surface }} />
+      <Copy>Garage photograph · static preview</Copy>
+    </> : <Copy>Vehicle records are available. The interactive garage remains in design review.</Copy>}
 
     <QueryStatus query={result} />
     {result.isSuccess && <Copy>{result.data.vehicle ? 'Registered vehicle · ' + result.data.vehicle.number : 'No registered vehicle shown.'}</Copy>}

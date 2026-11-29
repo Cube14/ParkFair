@@ -4,8 +4,8 @@ const ParkingAssignment = require("../models/ParkingAssignment");
 const { parkingWrite } = require("./parkingWrite");
 const { DOMAIN, layoutRecords, reserved, slotLabel } = require("./siddhaParking");
 
-function setSiddhaInventory(enabled) {
-  return parkingWrite(async session => {
+function setSiddhaInventory(enabled, transaction = null) {
+  async function apply(session) {
     const existing = await ParkingSlot.find().session(session).lean();
     const managed = existing.filter(slot => slot.domain === DOMAIN);
     if (!enabled) {
@@ -29,7 +29,8 @@ function setSiddhaInventory(enabled) {
     // isActive must only be written by one update operator per MongoDB path.
     for (const write of writes) delete write.updateOne.update.$setOnInsert.isActive;
     await ParkingSlot.bulkWrite(writes, { session });
-  });
+  }
+  return transaction ? apply(transaction) : parkingWrite(apply);
 }
 
 module.exports = { setSiddhaInventory };

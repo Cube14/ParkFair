@@ -477,12 +477,12 @@ function ParkingStatusCard({ data }) {
                 max-w-[500px]
               "
             >
-              <Lottie
+              {parkingAnimation && <Lottie
                 animationData={
                   parkingAnimation
                 }
                 loop
-              />
+              />}
             </motion.div>
           </div>
         </div>

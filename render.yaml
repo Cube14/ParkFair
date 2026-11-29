@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: parkfair-pilot
+    runtime: docker
+    branch: feature/parkfair-2.0-foundation
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeployTrigger: off
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEB_ORIGINS
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: WHATSAPP_ENABLED
+        value: "false"
+      - key: WHATSAPP_SEND_APPROVED
+        value: "false"
+      - key: ENABLE_DEV_RESETS
+        value: "false"

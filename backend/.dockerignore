@@ -4,5 +4,8 @@
 !src/
 !src/**
 src/sessions/
+src/sessions/**
 src/.wwebjs_auth/
+src/.wwebjs_auth/**
 src/.wwebjs_cache/
+src/.wwebjs_cache/**

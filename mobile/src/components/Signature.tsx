@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Animated, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { garageArtwork } from '../garageArtwork';
 import { useDesignPreview, useEditorial, usePreviewMotion, type ParkingPanel } from './Editorial';
 import { TabGlyph } from './TabGlyph';
 
@@ -24,7 +25,7 @@ export function SignatureShell({ children, tabbed = false, title, scrollEnabled 
 }) {
   const c = useSignaturePalette();
   const { isDark, setAppearance } = useTheme();
-  const { toggle } = useDesignPreview();
+  const { enabled, toggle } = useDesignPreview();
   return <SafeAreaView edges={tabbed ? ['top','left','right'] : ['top','bottom','left','right']} style={{ flex:1,backgroundColor:c.paper }}>
     <View style={[styles.masthead,{borderColor:c.line}]}>
       <View style={styles.brand}>
@@ -33,7 +34,7 @@ export function SignatureShell({ children, tabbed = false, title, scrollEnabled 
       </View>
       <View style={styles.actions}>
         <StudioButton title={isDark ? 'Light' : 'Dark'} onPress={()=>setAppearance(isDark ? 'Light' : 'Dark')}/>
-        <StudioButton title="Exit preview" onPress={toggle}/>
+        {enabled && <StudioButton title="Exit preview" onPress={toggle}/>}
       </View>
     </View>
     <ScrollView keyboardShouldPersistTaps="handled" accessibilityLabel={title} scrollEnabled={scrollEnabled}
@@ -67,8 +68,8 @@ export function Scene({ title, label, children, full = false, responsive = false
     backgroundColor:c.plate, overflow:'hidden'}} {...pan.panHandlers}>
     <Animated.View style={[StyleSheet.absoluteFill,{opacity:progress.interpolate({inputRange:[0,1],outputRange:[.55,1]}),
       transform:active ? [{translateX:x},{scale:1.17}] : [{scale:1.04}]}]}>
-      <Image source={require('../../assets/garage-preview.jpg')} resizeMode="cover"
-        accessibilityLabel="Illustrative architectural garage photograph" style={{width:'100%',height:'100%'}} />
+      {garageArtwork && <Image source={garageArtwork} resizeMode="cover"
+        accessibilityLabel="Illustrative architectural garage photograph" style={{width:'100%',height:'100%'}} />}
     </Animated.View>
     <Animated.View pointerEvents="none" style={[styles.sceneTop,{backgroundColor:c.panel,opacity:progress,
       transform:[{translateY:progress.interpolate({inputRange:[0,1],outputRange:[9,0]})}]}]}>
@@ -140,8 +141,8 @@ export function SignatureHome({ current,next,notice,loading,upcomingStatus,onGar
 export function VehiclePortrait() {
   const c = useSignaturePalette();
   return <View style={{width:'100%',aspectRatio:1080 / 608,backgroundColor:c.plate}}>
-    <Image source={require('../../assets/garage-preview.jpg')} resizeMode="contain"
-      accessibilityLabel="Illustrative architectural garage photograph" style={{width:'100%',height:'100%'}}/>
+    {garageArtwork && <Image source={garageArtwork} resizeMode="contain"
+      accessibilityLabel="Illustrative architectural garage photograph" style={{width:'100%',height:'100%'}}/>}
   </View>;
 }
 
@@ -150,7 +151,7 @@ export function usePorscheViewport() {
   return Math.max(270, Math.min(460, Math.round(height * .385)));
 }
 
-export const garageLab = 'http://127.0.0.1:8174/';
+export const garageLab = __DEV__ ? 'http://127.0.0.1:8174/' : '';
 export const garagePosterUri = (isDark: boolean) => garageLab + 'garage-brutalist-' + (isDark ? 'dark' : 'light') + '.jpg';
 
 // These local evaluation stills are captured from the same model-viewer camera.

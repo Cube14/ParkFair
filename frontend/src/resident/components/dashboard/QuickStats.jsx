@@ -145,12 +145,12 @@ const stats = [
                     pointer-events-none
                   "
                 >
-                  <Lottie
+                  {dashboardAnimation && <Lottie
                     animationData={
                       dashboardAnimation
                     }
                     loop
-                  />
+                  />}
                 </div>
 
                 {/* GLOW */}

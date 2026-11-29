@@ -6,9 +6,11 @@ const { cycleFields, oneOf, validateBody, validateCycleDates, validateIds } =
 const ScheduledActivation = require("../models/ScheduledActivation");
 const { createSchedule, cancelSchedule } = require("../services/scheduledActivation");
 const { id } = require("../middleware/validateRequest");
+const { ApiError } = require("../middleware/apiErrors");
 
 router.post("/:id/activation-schedules", validateIds("id"),
   validateBody({ publicationId: id, approved: (value) => value === true }), async (req, res) => {
+    if (process.env.NODE_ENV === "production") throw new ApiError(503, "Scheduled activation is unavailable. Use manual activation.");
     const schedule = await createSchedule(req.params.id, req.body.publicationId, req.user.id);
     res.status(201).json({ success: true, schedule });
   });

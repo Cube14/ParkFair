@@ -18,3 +18,13 @@ backend/src/sessions/
 .expo/
 .env.*
 !.env.example
+# Local model evaluation and signing materials
+/design-lab/assets/free_porsche_911_carrera_4s.glb
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+*.p8
+*.mobileprovision
+credentials.json

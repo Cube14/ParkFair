@@ -49,7 +49,7 @@ function VehicleCard({ data }) {
       >
         {/* VIDEO */}
 
-        <video
+        {luxuryCarVideo && <video
           autoPlay
           muted
           loop
@@ -68,7 +68,7 @@ function VehicleCard({ data }) {
             src={luxuryCarVideo}
             type="video/mp4"
           />
-        </video>
+        </video>}
 
         {/* OVERLAY */}
 

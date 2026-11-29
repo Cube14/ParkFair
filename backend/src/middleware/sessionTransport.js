@@ -6,7 +6,7 @@ const cookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: 
 function transport(req, allowLegacy = false) {
   const client = req.get("X-ParkFair-Session");
   const origin = req.get("Origin");
-  if (!client && allowLegacy) return null;
+  if (!client && allowLegacy && process.env.NODE_ENV !== "production") return null;
   if (client === "native" && !origin) return client;
   const origins = (process.env.WEB_ORIGINS ?? "").split(",").map((value) => value.trim());
   if (client === "web" && origin && origins.includes(origin)) return client;

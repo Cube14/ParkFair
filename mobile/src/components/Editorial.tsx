@@ -4,6 +4,7 @@ import { AccessibilityInfo, Image, Pressable, ScrollView, StyleSheet, Text, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AdminOccupancy } from '../api';
 import { useTheme } from '../theme';
+import { garageArtwork } from '../garageArtwork';
 import { TabGlyph } from './TabGlyph';
 
 const PreviewContext = createContext({ enabled: false, toggle: () => {} });
@@ -109,8 +110,8 @@ export function EditorialFrame({ title, eyebrow, children, tabbed = false, sheet
 
 export function MotorImage({ immersive = false }: { immersive?: boolean }) {
   return <View style={{ minHeight: immersive ? 325 : 242, backgroundColor: '#30322B', overflow: 'hidden' }}>
-    <Image source={require('../../assets/garage-preview.jpg')} accessibilityLabel="Illustrative car in an architectural garage"
-      resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
+    {garageArtwork && <Image source={garageArtwork} accessibilityLabel="Illustrative car in an architectural garage"
+      resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />}
     <View style={{ marginTop: immersive ? 'auto' : 10, marginLeft: immersive ? 0 : 10, paddingHorizontal: 12, paddingVertical: 8,
       backgroundColor: '#161713D9', alignSelf: 'flex-start' }}>
       <Text style={{ color: '#FAF1E0', fontSize: 10, fontWeight: '700', letterSpacing: 1.3 }}>ILLUSTRATIVE GARAGE STUDY</Text>

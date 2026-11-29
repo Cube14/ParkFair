@@ -11,6 +11,7 @@ function AuthLayout({
   children,
 }) {
   const { theme } = useTheme();
+  const background = theme === "dark" ? darkBg : lightBg;
 
   return (
     <div
@@ -38,19 +39,15 @@ function AuthLayout({
           inset-0
         "
       >
-        <img
-          src={
-            theme === "dark"
-              ? darkBg
-              : lightBg
-          }
+        {background && <img
+          src={background}
           alt="Background"
           className="
             w-full
             h-full
             object-cover
           "
-        />
+        />}
 
         <div
           className={`
@@ -157,7 +154,7 @@ function AuthLayout({
               justify-center
             "
           >
-            <motion.img
+            {carHero && <motion.img
               src={carHero}
               alt="ParkFair"
               animate={{
@@ -172,7 +169,7 @@ function AuthLayout({
                 max-w-2xl
                 drop-shadow-[0_20px_50px_rgba(255,45,54,0.35)]
               "
-            />
+            />}
 
             <div className="mt-10 text-center">
               <h1
@@ -254,7 +251,7 @@ function AuthLayout({
                 mb-8
               "
             >
-              <motion.img
+              {carHero && <motion.img
                 src={carHero}
                 alt="Car"
                 animate={{
@@ -269,7 +266,7 @@ function AuthLayout({
                   mx-auto
                   mb-4
                 "
-              />
+              />}
 
               <h1
                 className={`

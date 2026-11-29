@@ -22,7 +22,7 @@ function touchCenter(event: GestureResponderEvent) {
     distance: Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY) };
 }
 
-export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => void; allocation?: string | null }) {
+export function ArchitecturalPlan({ onReturn, allocation, allowStudy }: { onReturn: () => void; allocation?: string | null; allowStudy: boolean }) {
   const c = useEditorial();
   const { isDark } = useTheme();
   const [size, setSize] = useState({ width: 0, height: drawingHeight });
@@ -75,14 +75,14 @@ export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => vo
 
   return <SignatureShell title="Siddha-A parking plan" tabbed scrollEnabled={!dragging}>
     <View style={{ padding: 16, gap: 6 }}>
-      <StudioButton title="‹  Motor Court" onPress={onReturn} />
+      <StudioButton title={allowStudy ? "‹  Motor Court" : "‹  Parking details"} onPress={onReturn} />
       <Label>SIDDHA-A SCHEMATIC</Label>
       <Display size={37}>Parking plan</Display>
       <Note>Not to scale. Confirm your bay with on-site signage.</Note>
     </View>
     <View style={{ marginHorizontal: 12, borderWidth: 1, borderColor: c.rule, backgroundColor: c.stone }}>
       <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap', paddingHorizontal: 10 }}>
-        {layout.approvedFor3D && Platform.OS === 'android' && <Control title="3D study" emphasis={mode === 'study'}
+        {__DEV__ && allowStudy && layout.approvedFor3D && Platform.OS === 'android' && <Control title="3D study" emphasis={mode === 'study'}
           onPress={() => { setStudyError(false); setMode('study'); }} />}
         <Control title="2D drawing" emphasis={mode === 'drawing'} onPress={showDrawing} />
         <Control title="Accessible bay list" emphasis={mode === 'list'} onPress={() => { setDragging(false); setMode('list'); }} />
@@ -93,7 +93,7 @@ export function ArchitecturalPlan({ onReturn, allocation }: { onReturn: () => vo
           <Control title="Zoom in" disabled={camera.zoom >= 2.7} onPress={() => setView(camera.zoom * 1.35, camera.x, camera.y)} />
           <Control title="Fit plan" onPress={() => setView(1, 0, 0)} />
       </View>}
-      {mode === 'study' ? <ParkingStudyViewport key={isDark ? 'dark' : 'light'} selected={selected} assigned={assigned} onSelection={name => {
+      {__DEV__ && allowStudy && mode === 'study' ? <ParkingStudyViewport key={isDark ? 'dark' : 'light'} selected={selected} assigned={assigned} onSelection={name => {
         if (positions.some(bay => bay.name === name)) setSelected(name);
       }} onDragging={setDragging} onClose={showDrawing} onError={failStudy} /> : mode === 'list' ? <View style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         {positions.map(bay => <Pressable key={bay.name} accessibilityRole="button" accessibilityState={{ selected: bay.name === selected }}
