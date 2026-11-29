@@ -1,16 +1,20 @@
 services:
   - type: web
     name: parkfair-pilot
-    runtime: docker
+    runtime: node
     branch: feature/parkfair-2.0-foundation
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    buildCommand: npm --prefix frontend ci --include=dev && PARKFAIR_PILOT_WEB=1 VITE_API_BASE_URL=/api npm --prefix frontend run build && npm --prefix backend ci --omit=dev
+    startCommand: PARKFAIR_WEB_ROOT="$PWD/frontend/dist" npm --prefix backend start
     plan: free
     autoDeployTrigger: off
     healthCheckPath: /api/health/ready
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

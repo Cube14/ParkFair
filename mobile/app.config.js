@@ -8,6 +8,7 @@ module.exports = ({ config }) => {
   const root = process.env.PARKFAIR_DEBUG_TLS_CA;
   const host = process.env.PARKFAIR_DEBUG_TLS_HOST;
   if (process.env.PARKFAIR_PILOT === '1' || process.env.EAS_BUILD_PROFILE === 'pilot') {
+    if (process.env.EAS_BUILD_PLATFORM === 'ios') throw new Error('The ParkFair pilot is Android only.');
     if (root || host) throw new Error('The pilot cannot include workstation TLS settings.');
     try {
       const url = new URL(process.env.EXPO_PUBLIC_API_URL ?? '');
@@ -18,7 +19,7 @@ module.exports = ({ config }) => {
     } catch {
       throw new Error('Set EXPO_PUBLIC_API_URL to the hosted public HTTPS origin followed by /api.');
     }
-    if (config.ios?.infoPlist) delete config.ios.infoPlist.NSLocalNetworkUsageDescription;
+    config.platforms = ['android'];
     return config;
   }
   if (!root && !host) return config;
