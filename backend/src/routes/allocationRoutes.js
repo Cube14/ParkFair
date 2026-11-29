@@ -1,12 +1,14 @@
 const mongoose = require("mongoose");
 const router = require("express").Router();
 const { generateRotation } = require("../controllers/allocationController");
+const { getFairnessAnalysis } = require("../controllers/fairnessAnalysisController");
 const Rotation = require("../models/Rotation");
 const Allocation = require("../models/Allocation");
 const CreditLedger = require("../models/CreditLedger");
 const requireDevReset = require("../middleware/requireDevReset");
 
 router.post("/generate", generateRotation);
+router.get("/fairness-analysis", getFairnessAnalysis);
 router.get("/all", async (req, res) => {
   res.json(await Allocation.find().populate("flatId", "flatNumber").populate("vehicleId", "vehicleNumber"));
 });

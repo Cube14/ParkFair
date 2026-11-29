@@ -4,6 +4,8 @@ const Rotation = require("../models/Rotation");
 const Allocation = require("../models/Allocation");
 const CreditLedger = require("../models/CreditLedger");
 const { realAssignmentFilter } = require("./assignmentVisibility");
+const { dayAfter, societyDay } = require("./cycleSelection");
+const { isTestSlot } = require("./siddhaParking");
 
 function identity(row) {
   return `${row.flatId}:${row.vehicleId}`;
@@ -17,21 +19,33 @@ function key(row, start, end) {
   return `${identity(row)}:${day(start)}:${day(end)}`;
 }
 
-async function reconcileLegacyFairness() {
-  const cycles = await ParkingCycle.find({
-    status: "COMPLETED", activePublicationId: { $exists: false },
-  }).select("startDate endDate").lean();
+const validPeriod = ({ startDate, endDate }) =>
+  startDate instanceof Date && endDate instanceof Date && startDate <= endDate;
+
+async function reconcileLegacyFairness({ session = null, from, through, includeEvidence = false } = {}) {
+  const range = {
+    ...(from && { endDate: { $gte: new Date(from) } }),
+    ...(through && { startDate: { $lt: dayAfter(new Date(through)) } }),
+  };
+  const cycleScope = includeEvidence ? { $or: [
+    { status: { $in: ["ACTIVE", "COMPLETED"] }, activePublicationId: { $exists: false } },
+    ...(through ? [{ legacySupersededAt: { $lt: dayAfter(new Date(through)) } }] : []),
+  ] } : { status: "COMPLETED", activePublicationId: { $exists: false } };
+  const candidates = await ParkingCycle.find({
+    ...range, ...cycleScope,
+  }).select("startDate endDate activePublicationId legacySupersededAt").session(session).lean();
+  const cycles = candidates.filter(cycle => validPeriod(cycle) && (!through || !cycle.activePublicationId ||
+    (cycle.legacySupersededAt && day(societyDay(cycle.legacySupersededAt)) <= through)));
   const byCycle = new Map(cycles.map((cycle) => [String(cycle._id), cycle]));
-  const [physical, fairness, ledgers, rotations] = await Promise.all([
-    ParkingAssignment.find({
-      ...await realAssignmentFilter(),
-      cycleId: { $in: cycles.map((cycle) => cycle._id) }, publicationId: { $exists: false },
-      assignmentStatus: { $in: ["ACTIVE", "COMPLETED"] },
-    }).select("cycleId flatId vehicleId parkingType").lean(),
-    Allocation.find().select("rotationId flatId vehicleId parkingType startDate endDate").lean(),
-    CreditLedger.find().select("flatId balanceScore insideRotations outsideRotations").lean(),
-    Rotation.find().select("_id").lean(),
-  ]);
+  const physical = (await ParkingAssignment.find({
+    ...await realAssignmentFilter(session),
+    cycleId: { $in: cycles.map((cycle) => cycle._id) }, publicationId: { $exists: false },
+    assignmentStatus: { $in: ["ACTIVE", "COMPLETED"] },
+  }).select("cycleId flatId vehicleId parkingType slotNumber").session(session).lean()).filter(row => !isTestSlot(row));
+  const rotationRows = await Allocation.find(range).select("rotationId flatId vehicleId parkingType startDate endDate").session(session).lean();
+  const fairness = rotationRows.filter(validPeriod);
+  const ledgers = await CreditLedger.find().select("flatId balanceScore insideRotations outsideRotations").session(session).lean();
+  const rotations = await Rotation.find(range).select("_id").session(session).lean();
   const knownRotations = new Set(rotations.map((rotation) => String(rotation._id)));
   const byAssignment = new Map();
   for (const row of physical) {
@@ -59,7 +73,7 @@ async function reconcileLegacyFairness() {
     }
   }
 
-  return {
+  const result = {
     physicalRows: physical.length, fairnessRows: fairness.length, equivalent, typeDifferences,
     unlinkedFairnessRows, ambiguousFairnessRows,
     unmatchedPhysicalRows: [...byAssignment].reduce((count, [id, records]) =>
@@ -68,6 +82,24 @@ async function reconcileLegacyFairness() {
     inconsistentLegacyScores: ledgers.filter((row) =>
       row.balanceScore !== row.outsideRotations - row.insideRotations).length,
   };
+  if (!includeEvidence) return result;
+  const evidence = new Map();
+  function track(row, source) {
+    const flatId = String(row.flatId);
+    const group = evidence.get(flatId) ?? { flatId, physicalRows: 0, rotationRows: 0, hasLedger: false };
+    if (source === "hasLedger") group.hasLedger = true;
+    else group[source]++;
+    evidence.set(flatId, group);
+  }
+  for (const row of physical) track(row, "physicalRows");
+  for (const row of fairness) track(row, "rotationRows");
+  for (const row of ledgers) track(row, "hasLedger");
+  const rotationKeys = fairness.map(row => key(row, row.startDate, row.endDate) + ":" + row.parkingType);
+  return { ...result,
+    duplicateRotationRows: rotationKeys.length - new Set(rotationKeys).size,
+    ambiguousPhysicalGroups: [...byAssignment.values()].filter(group => group.length > 1).length,
+    invalidPeriods: candidates.filter(cycle => !validPeriod(cycle)).length + rotationRows.length - fairness.length,
+    flatEvidence: [...evidence.values()].sort((a, b) => a.flatId.localeCompare(b.flatId)) };
 }
 
 module.exports = { reconcileLegacyFairness };
