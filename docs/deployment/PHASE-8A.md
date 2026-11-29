@@ -16,12 +16,11 @@ The browser uses an exact HTTPS origin allowlist and a Secure, HttpOnly, SameSit
 
 ## Atlas and Render setup after approval
 
-1. In Atlas, create a dedicated project and use **Database → Create → Free (M0)**, in a region near the selected Render service. Keep paid options and paid backup add-ons off. Use a new database named `parkfair_pilot`. If there is no Free option, stop for owner review. [Atlas cluster options](https://www.mongodb.com/docs/atlas/manage-clusters/)
-2. Open **Security → Database & Network Access → Database Users**. Add a password-authenticated runtime user with the specific `readWrite` role on `parkfair_pilot` only. Restrict the user to the pilot cluster where available. Use a temporary bootstrap user scoped to the same database with collection and index creation privileges. Rotate and revoke any previously exposed credentials and review access history. [Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
-3. Under **Database & Network Access → IP Access List**, add the operator’s expiring address for bootstrap. Add every CIDR listed under **Render service → Connect → Outbound** once the service exists. Remove temporary operator access and revoke the bootstrap user after verification. Regional CIDRs are shared, so retain the restricted database account and keep Atlas closed to the world. [Atlas IP access list](https://www.mongodb.com/docs/atlas/security/add-ip-address-to-list/) · [Render outbound ranges](https://render.com/docs/outbound-ip-addresses)
-4. Open **Database → Connect → Drivers**, select Node.js, and use the Atlas SRV hostname and supplied options with the explicit `parkfair_pilot` database path. Percent-encode password special characters once. Store the URI in a secret manager. Run the operator commands below from the allowlisted network. [Atlas driver connection](https://www.mongodb.com/docs/atlas/driver-connection/)
-5. In Render, use a **Hobby workspace with no payment method** so included-usage exhaustion pauses builds or suspends the service. Check **Billing → Monthly Included Usage**. Use **New → Blueprint**, connect the approved repository and `feature/parkfair-2.0-foundation` branch, and select `render.yaml`. Confirm the settings below before applying. In **Environment**, enter the runtime Atlas URI, a strong random JWT signing secret and the exact assigned browser HTTPS origin without a path. If Render assigns a different name, update the origin before browser tests. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Build minutes and spend](https://render.com/docs/build-pipeline) · [Free-service billing](https://render.com/docs/faq)
-6. Under **Render service → Connect → Outbound**, record every CIDR and add them to Atlas. Wait for the IP entries to become active. After bootstrap, use **Manual Deploy** only if the first deploy needs to be retried. Verify readiness, direct React routes, anonymous admin denial, web cookie/logout, native sessions and client-specific rate limits. Verify from an authorized Android device with the laptop disconnected before inviting anyone. [Render manual deploy](https://render.com/docs/deploys) · [Render free limits](https://render.com/docs/free)
+1. Open the new Atlas project and its existing Free cluster. Under **Database → Connect → Drivers**, choose Node.js and copy the SRV hostname. Confirm the project and cluster before setting that hostname as `PARKFAIR_PILOT_ATLAS_HOST`. Use the explicit database path `/parkfair_pilot` on both URIs, retaining the Atlas connection options. Percent-encode special characters in database passwords once. [Atlas driver connection](https://www.mongodb.com/docs/atlas/driver-connection/)
+2. In the same Atlas project, open **Security → Database & Network Access → Database Users**. Create distinct password-authenticated runtime and temporary bootstrap users. Give each the `readWrite` role on `parkfair_pilot` only, using **Specific Privileges**, and restrict each user to the pilot cluster. Use separate random passwords. Give the bootstrap user a short expiry and revoke it as soon as initialization succeeds. [Atlas database users](https://www.mongodb.com/docs/atlas/security-add-mongodb-users/)
+3. In Render, use a **Hobby workspace** and confirm that the service is **Free**. Go to **New → Blueprint**, connect the repository on the `feature/parkfair-2.0-foundation` branch and select `render.yaml`. Supply the runtime URI as `MONGODB_URI`, a strong random `JWT_SECRET`, the new Atlas SRV hostname and the exact assigned `WEB_ORIGINS` HTTPS origin without a path. Startup stays closed until you configure the pilot flags in **Environment**. This procedure is for first initialization on a fresh service. Render can keep serving a previous healthy revision during a failed deploy. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Render deploys](https://render.com/docs/deploys)
+4. Open **Render service → Connect → Outbound**. In the new Atlas project, open **Database & Network Access → IP Access List**, add every listed outbound CIDR and wait for each to become active. Render shares these regional ranges, so retain scoped database users. Do not add `0.0.0.0/0`. The workstation is not part of this procedure. [Atlas IP access list](https://www.mongodb.com/docs/atlas/security/add-ip-address-to-list/) · [Render outbound ranges](https://render.com/docs/outbound-ip-addresses)
+5. Follow **One-time Render bootstrap** below. Check readiness, direct React routes, anonymous admin denial, web and native sign-in, and client-specific rate limits after the finalized service becomes healthy. Verify from an authorized Android device before inviting anyone. [Render Free limits](https://render.com/docs/free)
 
 ### Exact Render settings and commands
 
@@ -48,26 +47,31 @@ PARKFAIR_WEB_ROOT="$PWD/frontend/dist" npm --prefix backend start
 | --- | --- |
 | Render service | `NODE_ENV`, `NODE_VERSION`, `SKIP_INSTALL_DEPS`, `MONGODB_URI`, `JWT_SECRET`, `WEB_ORIGINS`, `TRUST_PROXY_HOPS`, `WHATSAPP_ENABLED`, `WHATSAPP_SEND_APPROVED`, `ENABLE_DEV_RESETS` |
 | Runtime | `PORT` (platform supplied), `PARKFAIR_WEB_ROOT` (start command) |
-| Bootstrap operator only | `NODE_ENV`, `MONGODB_URI`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` |
+| Render pilot gate | `PARKFAIR_PILOT_ATLAS_HOST`, `PARKFAIR_PILOT_BOOTSTRAP`, `PARKFAIR_PILOT_FINALIZED` |
+| Render temporary bootstrap secrets | `PARKFAIR_BOOTSTRAP_MONGODB_URI`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` |
 | EAS production profile | `EXPO_PUBLIC_API_URL` (public), `PARKFAIR_PILOT` (profile setting) |
 | Web build | `PARKFAIR_PILOT_WEB`, `VITE_API_BASE_URL` (build command) |
 
 Keep Atlas credentials and the signing secret in protected backend or operator environments. Keep them out of Expo and Vite variables, command arguments and artifacts.
 
-### Build, verify and bootstrap
+### One-time Render bootstrap
 
-```powershell
-# After approval, from the allowlisted operator workstation.
-# Load the operator variables from your secret manager.
-cd backend
-npm ci --omit=dev
-node scripts/pilot-database.js --verify
-node scripts/pilot-database.js --apply
-```
+1. In **Render service → Environment → Environment Variables → Edit**, add `PARKFAIR_BOOTSTRAP_MONGODB_URI` with the temporary Atlas user's URI. Add the owner's `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` as protected values. Use a strong password of at least 16 characters and at most 72 UTF-8 bytes. Set `PARKFAIR_PILOT_BOOTSTRAP=true` and `PARKFAIR_PILOT_FINALIZED=false`. Select **Save and deploy**. If you saved without deploying, use **Manual Deploy → Deploy latest commit**. [Render environment variables](https://render.com/docs/configure-environment-variables)
+2. Open **Logs**. Expect the following lines for the bootstrap process. It exits after initialization without binding a port, so the bootstrap deploy intentionally cannot become healthy. A retry with the same administrator and inventory logs `Pilot administrator and inventory already initialized.` in place of the third line. The hosted process uses the existing database script's verified TLS and read transaction before creating indexes and atomically creating the first administrator and inventory. It stops on conflicts without resetting administrator credentials or inserting residents, vehicles, cycles or allocations.
 
-`--verify` checks a TLS connection and a read transaction. `--apply` targets only `parkfair_pilot`. It creates collections and indexes, then creates the first administrator and approved inventory in one transaction. Reruns preserve the administrator and existing inventory. It rejects conflicting existing state and creates no residents, vehicles, cycles or allocations. Roll new indexes out separately after reviewing existing data. Clear bootstrap variables and revoke the temporary user after setup.
+   ```text
+   ParkFair pilot bootstrap enabled. HTTP listener is disabled.
+   Pilot TLS connection and read transaction verified.
+   Pilot administrator and Siddha-A inventory initialized.
+   ParkFair pilot bootstrap complete. Revoke the temporary user, delete bootstrap secrets, and finalize before serving traffic.
+   ```
 
-For Atlas failures, separate SRV/TXT lookup, access-list/TCP failures, TLS and authentication. Resolve the SRV records and test TCP to the returned targets. Test TLS with `openssl s_client -connect <SRV-target>:<port> -servername <SRV-target> -verify_hostname <SRV-target> -verify_return_error` using the standard trusted CA store. Check hostname, time, chain and inspection proxies. Re-run the Node verifier with the Atlas URI and confirm its auth source, user role and access list. Keep certificate and hostname verification enabled. [Atlas troubleshooting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/) · [Render and Atlas](https://render.com/docs/connect-to-mongodb-atlas)
+3. After success, in **Atlas → Database & Network Access → Database Users**, delete the temporary bootstrap user and confirm removal. In **Render → Environment**, delete all three temporary variables listed above. In the same edit set `PARKFAIR_PILOT_BOOTSTRAP=false` and `PARKFAIR_PILOT_FINALIZED=true`, then save and deploy. Finalization records your confirmation of Atlas user revocation. The runtime user's scope prevents it from inspecting or removing other users. Merely blanking a bootstrap variable still blocks startup.
+4. Confirm `ParkFair pilot cleanup confirmed. Runtime database verified.` and `ParkFair API listening.` in **Logs**, then confirm `/api/health/ready` and sign in as the owner. Inspect the eight internal physical slots, four real outdoor bays and isolated OUT-5 in administrator inventory.
+
+If startup fails, keep finalization off. Startup logs report recognized DNS, TCP or TLS codes without a hostname or URI. A generic `MongoServerSelectionError` still warrants checking the cluster hostname, database path and active Render CIDRs. For authentication failures, check the selected cluster, auth source, URI encoding and the respective user. For scope errors, review effective database roles. Keep hostname and certificate verification enabled. Review pilot database state before retrying a conflict. [Atlas troubleshooting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/) · [Render and Atlas](https://render.com/docs/connect-to-mongodb-atlas)
+
+For isolated replica-set testing, the existing CLI still accepts `node backend/scripts/pilot-database.js --verify` and `--apply` with production settings, verified TLS and an explicit `parkfair_pilot` database. Render runs the same verifier before applying. [MongoDB connection status](https://www.mongodb.com/docs/manual/reference/command/connectionstatus/)
 
 ### Android APK after approval
 
@@ -110,3 +114,8 @@ Before admitting data, establish encrypted database-only dumps and a restore dri
 - The isolated local TLS replica set supported the read probe and transaction bootstrap. Rerunning left one administrator, 21 inventory addresses including the isolated test address, and zero allocations. Unique indexes persisted. The compiled SPA and JSON API, port override, web cookie, native session, role checks and disabled reset/schedule controls passed.
 - The Android-only Expo export passed. It contained the public API URL and omitted the known local renderer and emulator endpoints, database and private configuration markers, and review-only asset markers. The pilot web bundle also passed the marker and excluded-media checks. The pilot config rejected workstation TLS, local API URLs and iOS. The default config still lists both platforms.
 - No hosted account, signed APK or iOS build was created during this checkpoint. Real Atlas credentials and network access, public Render ingress, signing and owner review of the fallback remain acceptance gates. The local development stack was preserved.
+
+### Phase 8A.2 startup bootstrap
+
+- Verified the production startup sequence on an isolated, authenticated TLS replica set using test-only SRV records. The bootstrap and retry exited without an HTTP listener. Missing cleanup, leftover secrets, broader credentials, and conflicting administrator credentials blocked startup. The bootstrap created one administrator and 21 approved addresses across eight internal physical slots, four real outdoor bays and isolated OUT-5. Unique administrator and slot indexes were present. No sample residents, vehicles, cycles or allocations were created.
+- After revoking the temporary test user, its credentials failed authentication. Startup with the scoped runtime user and finalized settings passed readiness, SPA, owner sign-in and protected inventory access. The API had no bootstrap route. Render-to-Atlas verification remains part of the first dashboard deployment.
