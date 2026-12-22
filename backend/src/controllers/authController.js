@@ -100,6 +100,33 @@ exports.createResidentAccount = async (req, res) => {
   res.status(201).json({ success: true, user: publicUser(user) });
 };
 
+exports.changeAdminCredentials = async (req, res) => {
+  const client = transport(req);
+  const { username, currentPassword, password } = req.body ?? {};
+  if (typeof username !== "string" || !username.trim() || username.trim().length > 128 ||
+      !validPassword(currentPassword) || !validPassword(password, 16)) {
+    throw new ApiError(400, "Enter a username and a new password of at least 16 characters and at most 72 bytes.");
+  }
+  const admin = await User.findById(req.user.id).select("+password");
+  if (!admin || !await bcrypt.compare(currentPassword, admin.password)) {
+    throw new ApiError(403, "Check your current password.");
+  }
+  if (await bcrypt.compare(password, admin.password)) throw new ApiError(400, "Choose a different password.");
+  const hash = await bcrypt.hash(password, 12);
+  await parkingWrite(async session => {
+    if (await Flat.exists({ flatNumber: username.trim() }).session(session) ||
+        await User.exists({ username: username.trim(), _id: { $ne: admin._id } }).session(session)) {
+      throw new ApiError(409, "Username already in use.");
+    }
+    const result = await User.updateOne({ _id: admin._id, password: admin.password, role: "ADMIN", isActive: true },
+      { $set: { username: username.trim(), password: hash }, $inc: { sessionVersion: 1 } }, { session });
+    if (!result.matchedCount) throw new ApiError(409, "Account changed. Sign in again.");
+    await sessions.revokeAccount(admin._id, admin._id, session);
+  });
+  if (client === "web") clearWebSession(res);
+  res.json({ success: true });
+};
+
 exports.resetResidentPassword = async (req, res) => {
   const { password } = req.body ?? {};
   if (!validPassword(password, 8)) throw new ApiError(400, "Use a password of at least 8 characters and at most 72 bytes.");

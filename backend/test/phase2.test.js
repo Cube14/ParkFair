@@ -372,4 +372,19 @@ test("allocation and session HTTP workflows on an isolated replica set", {
     assert.equal((await req(`/auth/sessions/${own.sessionId}`, "DELETE", { token: own.token })).status, 200);
     assert.equal((await rotate(own.refreshToken)).status, 401);
   });
+
+  await t.test("admin credential change checks ownership and revokes previous sessions", async () => {
+    const prior = (await login(admin, native)).body;
+    const next = { username: "updated-admin", currentPassword: password, password: randomUUID() };
+    const update = (data, token = prior.token) => req("/auth/admin-credentials", "POST", { headers: native, token, data });
+    assert.equal((await update(next, (await login(userB, native)).body.token)).status, 403);
+    assert.equal((await update({ ...next, currentPassword: "incorrect" })).status, 403);
+    assert.equal((await update({ ...next, username: "001" })).status, 409);
+    assert.equal((await update(next)).status, 200);
+    assert.equal((await req("/auth/me", "GET", { token: prior.token })).status, 401);
+    assert.equal((await req("/auth/refresh", "POST", { headers: native, data: { refreshToken: prior.refreshToken } })).status, 401);
+    assert.equal((await login(admin, native)).status, 401);
+    assert.equal((await req("/auth/login", "POST", { headers: native,
+      data: { identifier: next.username, password: next.password } })).status, 200);
+  });
 });

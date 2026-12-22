@@ -4,6 +4,7 @@ import {
 } from "react";
 
 import toast from "react-hot-toast";
+import api from "../services/api";
 
 import {
   Shield,
@@ -26,6 +27,47 @@ import {
 import {
   getThemeClasses,
 } from "../utils/theme";
+
+function AdminCredentials() {
+  const [saving, setSaving] = useState(false);
+  async function save(event) {
+    event.preventDefault();
+    const { username, currentPassword, password, confirm } = Object.fromEntries(new FormData(event.currentTarget));
+    if (password !== confirm) return toast.error("New passwords must match.");
+    setSaving(true);
+    try {
+      await api.post("/auth/admin-credentials", { username, currentPassword, password },
+        { headers: { "X-ParkFair-Session": "web" } });
+      window.location.replace("/login");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Could not update your account.");
+      setSaving(false);
+    }
+  }
+  return (
+    <form onSubmit={save} className="space-y-4 rounded-3xl border border-gray-500/30 p-6">
+      <h2 className="text-xl font-semibold">Administrator sign-in</h2>
+      <p>Choose a new password of at least 16 characters and at most 72 bytes. Saving signs out all devices.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {[
+          ["username", "New username", "username"],
+          ["currentPassword", "Current password", "current-password"],
+          ["password", "New password", "new-password"],
+          ["confirm", "Repeat new password", "new-password"],
+        ].map(([name, label, completion]) => (
+          <label key={name}>{label}
+            <input required name={name} autoComplete={completion} type={name === "username" ? "text" : "password"}
+              minLength={completion === "new-password" ? 16 : 1} maxLength={name === "username" ? 128 : 72}
+              className="mt-1 block w-full rounded-xl border border-gray-500/40 bg-transparent p-3" />
+          </label>
+        ))}
+      </div>
+      <button disabled={saving} className="rounded-xl bg-red-600 px-5 py-3 text-white">
+        {saving ? "Saving…" : "Save and sign out"}
+      </button>
+    </form>
+  );
+}
 
 function Settings() {
   const { theme } =
@@ -62,6 +104,8 @@ function Settings() {
         title="Settings"
         subtitle="System Configuration & Administration"
       />
+
+      <AdminCredentials />
 
       {/* HERO */}
 

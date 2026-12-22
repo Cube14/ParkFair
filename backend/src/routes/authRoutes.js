@@ -13,6 +13,8 @@ const limitLogin = rateLimit({
   message: { success: false, message: "Too many sign-in attempts. Try again later." },
 });
 router.post("/login", limitLogin, login);
+router.post("/admin-credentials", authenticate, requireRole("ADMIN"), limitLogin,
+  require("../controllers/authController").changeAdminCredentials);
 router.get("/me", authenticate, me);
 router.post("/refresh", rateLimit({
   windowMs: 60000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false,
