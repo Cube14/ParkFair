@@ -125,6 +125,7 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal((await vehicleEdit(cars[0]._id, { ownerPhone: "+91 90000 00001" })).status, 200);
     assert.equal((await adminRequest("/flats/" + flats[0]._id, { method: "PUT", body: { contactNumber: "9000000002" } })).status, 200);
     const messages = (await adminRequest(queue)).body;
+    assert.equal(messages.success, true);
     assert.equal(messages.publicationId, publicationId);
     assert.deepEqual(messages.rows.filter(r => r.phone).map(r => r.phone), ["919000000002", "919000000001"]);
     assert.match(messages.rows[0].message, /SLOT 1A/);

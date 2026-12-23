@@ -48,7 +48,7 @@ async function parkingMessages(cycleId) {
     .populate("slotId", "slotNumber position isActive")
     .sort({ flatNumber: 1, _id: 1 }).lean();
   const period = formatCycleDate(cycle.startDate) + " – " + formatCycleDate(cycle.endDate);
-  return { publicationId: filter.publicationId, period, rows: rows.flatMap(row => recipients(row, period, planned)) };
+  return { success: true, publicationId: filter.publicationId, period, rows: rows.flatMap(row => recipients(row, period, planned)) };
 }
 
 module.exports = { mobileNumber, recipients, parkingMessages };
