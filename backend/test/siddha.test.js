@@ -119,6 +119,20 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal(capacity.maximumCapacity, 16);
     assert.equal(await NotificationOutbox.countDocuments({ publicationId }), 3);
     const vehicleEdit = (vehicleId, body) => adminRequest(`/vehicles/${vehicleId}`, { method: "PUT", body });
+    const queue = "/notifications/whatsapp/" + cycleId;
+    assert.equal((await request(queue, { token: resident })).status, 403);
+    assert.equal((await vehicleEdit(cars[0]._id, { ownerPhone: "bad" })).status, 400);
+    assert.equal((await vehicleEdit(cars[0]._id, { ownerPhone: "+91 90000 00001" })).status, 200);
+    assert.equal((await adminRequest("/flats/" + flats[0]._id, { method: "PUT", body: { contactNumber: "9000000002" } })).status, 200);
+    const messages = (await adminRequest(queue)).body;
+    assert.equal(messages.publicationId, publicationId);
+    assert.deepEqual(messages.rows.filter(r => r.phone).map(r => r.phone), ["919000000002", "919000000001"]);
+    assert.match(messages.rows[0].message, /SLOT 1A/);
+    assert.doesNotMatch(messages.rows[0].message, /SYNTH-1|SLOT 1B|OUT-5|919000/);
+    assert.equal(messages.rows.filter(r => r.issue).length, 4);
+    await vehicleEdit(cars[0]._id, { ownerPhone: "+91 90000 00002" });
+    assert.equal((await adminRequest(queue)).body.rows.filter(r => r.phone).length, 1);
+    assert.equal(await NotificationOutbox.countDocuments({ publicationId }), 3);
     assert.equal((await vehicleEdit(cars[0]._id, { size: "BIG" })).status, 409);
     assert.equal((await vehicleEdit(cars[0]._id, { isActive: false })).status, 409);
     assert.equal((await adminRequest(`/flats/${flats[0]._id}`, { method: "PUT", body: { isActive: false } })).status, 409);
@@ -137,6 +151,7 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal((await request("/resident/history", { token: resident })).body.history.length, 0);
 
     const futureCycle = await cycle("Protected future chart", 1);
+    assert.equal((await adminRequest("/notifications/whatsapp/" + futureCycle)).status, 409);
     const future = await adminRequest("/allocation-drafts", { body: { cycleId: futureCycle,
       rows: ["SLOT 1A", "SLOT 1B", "SLOT 3"].map((slotNumber, index) => ({
         flatNumber: String(601 + index), vehicleNumber: `SYNTH-${index}`, slotNumber,
@@ -150,12 +165,15 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     }
     assert.equal((await adminRequest(futurePath + "/publish", { body: { revision: 1 },
       headers: { "Idempotency-Key": "siddha-test-future-pub" } })).status, 201);
+    const plannedQueue = await adminRequest("/notifications/whatsapp/" + futureCycle);
+    assert.match(plannedQueue.body.rows.find(row => row.phone).message, /pending activation/);
     assert.equal((await vehicleEdit(cars[2]._id, { size: "SMALL" })).status, 409, "Pending snapshot would fail activation");
     assert.equal((await vehicleEdit(cars[2]._id, { vehicleNumber: "SYNTH-FUTURE" })).status, 409);
     const upcoming = (await request("/resident/schedule", { token: await login("qa-2") })).body.next;
     assert.equal(upcoming.parking.slot, "SLOT 3");
 
     assert.equal((await adminRequest(`/cycles/${cycleId}/complete`, { method: "PUT" })).status, 200);
+    assert.equal((await adminRequest(queue)).status, 404);
     assert.equal((await adminRequest(`/flats/${flats[0]._id}`, { method: "PUT", body: { ownerName: "Fixture edited" } })).status, 200);
     const remaining = (await adminRequest("/cycles")).body.data.filter(item => item.status === "PLANNED");
     for (const item of remaining) {

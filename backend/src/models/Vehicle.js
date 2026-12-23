@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const vehicleSchema = new mongoose.Schema(
   {
     size: { type: String, enum: ["SMALL", "BIG"] },
+    ownerPhone: { type: String, trim: true, select: false },
     vehicleNumber: {
       type: String,
       required: true,

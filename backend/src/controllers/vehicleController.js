@@ -9,7 +9,7 @@ const { DOMAIN, compatibility } = require("../services/siddhaParking");
 const { openClaims } = require("../services/inventoryProtection");
 
 async function getAllVehicles(req, res) {
-  const data = await Vehicle.find().populate("flatId", "flatNumber ownerName");
+  const data = await Vehicle.find().select("+ownerPhone").populate("flatId", "flatNumber ownerName");
   res.json({ success: true, count: data.length, data });
 }
 
@@ -37,6 +37,7 @@ async function updateVehicle(req, res) {
     if (!vehicle) throw new ApiError(404, "Vehicle not found.");
     const { flatId } = req.body;
     if (flatId && !vehicle.flatId?.equals(flatId)) {
+      if (!Object.hasOwn(req.body, "ownerPhone")) vehicle.ownerPhone = "";
       if (!await Flat.exists({ _id: flatId }).session(session)) throw new ApiError(404, "Flat not found.");
       if (await hasHistory(vehicle._id, session)) throw new ApiError(409, "A vehicle with parking history cannot change flats.");
     }
