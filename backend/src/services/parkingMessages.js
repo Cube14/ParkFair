@@ -26,12 +26,14 @@ function recipients(row, period, planned) {
     "Period: " + period, "Please contact the society administrator about any discrepancy.",
   ].join("\n");
   const owner = mobileNumber(flat.contactNumber);
-  const driver = mobileNumber(car.ownerPhone);
-  const contacts = owner && owner === driver ? [["Flat and vehicle owner", owner]] :
+  // A blank vehicle contact follows the flat, including later number changes.
+  // A malformed explicit override must remain visible for correction.
+  const driver = car.ownerPhone ? mobileNumber(car.ownerPhone) : owner;
+  const contacts = !car.ownerPhone || (owner && owner === driver) ? [["Flat and vehicle owner", owner]] :
     [["Flat owner", owner], ["Vehicle owner", driver]];
   return contacts.map(([role, phone]) => ({
     id: row._id + ":" + role, label, role,
-    ...(phone ? { phone, message } : { issue: "Missing or invalid number. Update " + (role === "Flat owner" ? "Flats." : "Vehicles.") }),
+    ...(phone ? { phone, message } : { issue: "Missing or invalid number. Update " + (role === "Vehicle owner" ? "Vehicles." : "Flats.") }),
   }));
 }
 
