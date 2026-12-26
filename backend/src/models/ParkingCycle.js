@@ -30,6 +30,8 @@ const parkingCycleSchema = new mongoose.Schema(
     legacySupersededAt: Date,
 
     assignmentRevision: { type: Number, select: false },
+    archivedAt: Date,
+    archivedName: String,
 
     status: {
       type: String,
@@ -45,6 +47,12 @@ const parkingCycleSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Draft revisions retain their parent cycle for audit. Archived plans must
+// never be offered to readers, legacy assignment writers or status changes.
+parkingCycleSchema.pre(["find", "findOne", "countDocuments", "updateOne", "updateMany"], function () {
+  this.where({ archivedAt: null });
+});
 
 module.exports = mongoose.model(
   "ParkingCycle",

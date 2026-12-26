@@ -3,7 +3,8 @@ const ParkingAssignment = require("../models/ParkingAssignment");
 const { AllocationDraft, AllocationRevision, AllocationPublication } = require("../models/AllocationWorkflow");
 const { parkingWrite, audit } = require("../services/parkingWrite");
 const { societyDay, dayAfter } = require("../services/cycleSelection");
-const { assess } = require("../services/allocationValidation");
+const { assess, cycleDateIssue } = require("../services/allocationValidation");
+const ScheduledActivation = require("../models/ScheduledActivation");
 const { ApiError } = require("../middleware/apiErrors");
 
 async function createCycle(req, res) {
@@ -102,17 +103,47 @@ async function completeCycle(req, res) {
   res.json({ success: true, message: "Cycle completed successfully", data });
 }
 
-async function deleteCycle(req, res) {
-  const cycleId = req.params.id;
-  await parkingWrite(async (session) => {
-    if (await ParkingAssignment.exists({ cycleId }).session(session) ||
-        await AllocationDraft.exists({ cycleId }).session(session)) {
-      throw new ApiError(409, "A cycle with assignments or draft history cannot be deleted.");
+async function changePlan(cycleId, actorId, changes) {
+  return parkingWrite(async session => {
+    const cycle = await ParkingCycle.findById(cycleId).session(session);
+    if (!cycle) throw new ApiError(404, "Cycle not found.");
+    if (cycle.status !== "PLANNED" || cycle.latestPublicationId || cycle.activePublicationId ||
+        cycle.publicationSequence || cycle.legacySupersededAt ||
+        await ParkingAssignment.exists({ cycleId }).session(session) ||
+        await AllocationPublication.exists({ cycleId }).session(session) ||
+        await ScheduledActivation.exists({ cycleId }).session(session) ||
+        await AllocationDraft.exists({ cycleId, status: "PUBLISHED" }).session(session)) {
+      throw new ApiError(409, "Only unpublished planned cycles without assignments or schedules can be changed.");
     }
-    const result = await ParkingCycle.deleteOne({ _id: cycleId }, { session });
-    if (!result.deletedCount) throw new ApiError(404, "Cycle not found.");
+    if (changes) {
+      cycle.set(changes);
+      const invalid = await cycleDateIssue(cycle, session);
+      if (invalid) throw new ApiError(409, invalid.message);
+      if (!cycle.isModified()) return cycle;
+    } else {
+      // Free the unique name without deleting the parent of existing drafts.
+      cycle.archivedAt = new Date();
+      cycle.archivedName = cycle.cycleName;
+      cycle.cycleName = "Archived " + cycleId;
+    }
+    await cycle.save({ session });
+    await AllocationDraft.updateMany({ cycleId, status: { $in: ["DRAFT", "VALIDATED", "APPROVED"] } }, {
+      $set: { status: changes ? "DRAFT" : "CANCELLED", issues: [] },
+      $unset: { validatedDigest: "", approvedDigest: "", approvedBy: "", approvedAt: "" },
+    }, { session });
+    await audit(session, { actorId, entityId: cycleId, action: changes ? "CYCLE_EDITED" : "CYCLE_ARCHIVED" });
+    return cycle;
   });
-  res.json({ success: true, message: "Cycle deleted" });
 }
 
-module.exports = { createCycle, getCycles, deleteCycle, updateCycleStatus, completeCycle, setStatusInTransaction };
+async function editCycle(req, res) {
+  const data = await changePlan(req.params.id, req.user.id, req.body);
+  res.json({ success: true, data });
+}
+
+async function deleteCycle(req, res) {
+  await changePlan(req.params.id, req.user.id);
+  res.json({ success: true, message: "Cycle archived" });
+}
+
+module.exports = { createCycle, getCycles, editCycle, deleteCycle, updateCycleStatus, completeCycle, setStatusInTransaction };

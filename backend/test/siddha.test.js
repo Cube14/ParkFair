@@ -68,6 +68,40 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
   assert.equal((await request("/allocation-drafts", { token: resident })).status, 403);
   assert.equal((await adminRequest("/vehicles", { body: { flatId: flats[0]._id, vehicleNumber: "UNCLASSIFIED" } })).status, 400);
 
+  await t.test("administrators can edit and archive an unpublished cycle without losing draft history", async () => {
+    const cycleId = await cycle("Planning", 7);
+    const path = "/cycles/" + cycleId;
+    const body = { cycleName: "Edited planning", startDate: date(8), endDate: date(9), durationDays: 2 };
+    const edit = data => adminRequest(path, { method: "PUT", body: data });
+    assert.equal((await request(path, { method: "PUT", body, token: resident })).status, 403);
+    assert.equal((await request(path, { method: "DELETE", token: resident })).status, 403);
+    assert.equal((await edit({ ...body, status: "ACTIVE" })).status, 400);
+    assert.equal((await edit({ ...body, durationDays: 1 })).status, 409);
+    const rows = ["SLOT 1A", "SLOT 1B", "SLOT 2"].map((slotNumber, i) => ({
+      flatNumber: String(601 + i), slotNumber, vehicleNumber: "SYNTH-" + i,
+    }));
+    const created = await adminRequest("/allocation-drafts", { body: { cycleId, rows } });
+    const draftPath = "/allocation-drafts/" + created.body.draft._id;
+    const review = action => adminRequest(draftPath + "/" + action, { body: { revision: 1 } });
+    await review("validate");
+    assert.equal((await review("approve")).body.draft.status, "APPROVED");
+    const edited = await edit(body);
+    assert.equal(edited.body.data.cycleName, body.cycleName);
+    assert.equal(edited.body.data.endDate.slice(0, 10), body.endDate);
+    const draft = (await adminRequest(draftPath)).body;
+    assert.equal(draft.draft.status, "DRAFT");
+    assert.equal(draft.version.rows.length, 3);
+    assert.equal((await review("approve")).status, 409);
+    assert.equal((await adminRequest(path, { method: "DELETE" })).status, 200);
+    assert.equal((await adminRequest("/cycles")).body.data.some(c => c._id === cycleId), false);
+    assert.equal((await adminRequest("/allocation-drafts", { body: { cycleId } })).status, 404);
+    assert.equal((await review("validate")).status, 409);
+    assert.equal((await adminRequest(draftPath + "/revisions/1")).body.version.rows.length, 3);
+    assert.equal((await edit(body)).status, 404);
+    assert.equal((await adminRequest(path, { method: "DELETE" })).status, 404);
+    await cycle(body.cycleName, 9);
+  });
+
   await t.test("legacy writers serialize full versus tandem and reject duplicates and wrong sizes", async () => {
     const cycleId = await cycle("Concurrency", 2);
     const slot = async number => (await Slot.findOne({ slotNumber: number }))._id;
@@ -76,6 +110,7 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal((await put(0, "SLOT 1")).status, 409);
     assert.equal((await put(0, "OUT-5")).status, 409);
     assert.equal((await put(0, "SLOT 1A")).status, 201);
+    assert.equal((await adminRequest("/cycles/" + cycleId, { method: "DELETE" })).status, 409);
     const raced = await Promise.all([put(2, "SLOT 1"), put(1, "SLOT 1B"), put(1, "SLOT 1A")]);
     assert.deepEqual(raced.map(entry => entry.status), [409, 201, 409]);
     const second = await cycle("Full and split race", 3);
@@ -110,6 +145,10 @@ test("Siddha-A inventory and allocation workflow on an isolated replica set", { 
     assert.equal((await adminRequest(draftPath + "/approve", { body: { revision: 3 } })).status, 200);
     const published = await adminRequest(draftPath + "/publish", { body: { revision: 3 }, headers: { "Idempotency-Key": "siddha-test-publication" } });
     assert.equal(published.status, 201);
+    assert.equal((await adminRequest("/cycles/" + cycleId, { method: "DELETE" })).status, 409);
+    assert.equal((await adminRequest("/cycles/" + cycleId, { method: "PUT", body: {
+      cycleName: "Prevent editing publications", startDate: date(8), endDate: date(9), durationDays: 2,
+    } })).status, 409);
     const publicationId = published.body.publication._id;
     assert.equal((await adminRequest(`/cycles/${cycleId}/status`, { method: "PUT", body: { status: "ACTIVE", publicationId } })).status, 200);
     assert.equal((await request("/resident/dashboard", { token: resident })).body.parking.slot, "SLOT 1A");

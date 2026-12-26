@@ -19,14 +19,11 @@ function manualRows(rows) {
   }));
 }
 
-async function assess(cycle, version, session, now = new Date()) {
-  const errors = version.importIssues.map(({ row, field, code, message }) => issue(row, field, code, message));
-  const rows = version.rows;
-  if (!rows.length) errors.push(issue(null, "rows", "EMPTY_DRAFT", "Add at least one parking row."));
+async function cycleDateIssue(cycle, session, now = new Date()) {
   if (cycle.status === "COMPLETED" || cycle.endDate < societyDay(now) ||
       cycle.endDate < cycle.startDate ||
       Math.floor(+cycle.endDate / day) - Math.floor(+cycle.startDate / day) + 1 !== cycle.durationDays) {
-    errors.push(issue(null, "cycle", "INVALID_CYCLE_DATES", "Use an open cycle with a valid inclusive date range."));
+    return issue(null, "cycle", "INVALID_CYCLE_DATES", "Use an open cycle with a valid inclusive date range.");
   } else {
     const start = new Date(Math.floor(+cycle.startDate / day) * day);
     const end = new Date((Math.floor(+cycle.endDate / day) + 1) * day);
@@ -35,8 +32,16 @@ async function assess(cycle, version, session, now = new Date()) {
       startDate: { $lt: end }, endDate: { $gte: start },
       $or: [{ status: "ACTIVE" }, { latestPublicationId: { $exists: true } }],
     }).session(session);
-    if (overlap) errors.push(issue(null, "cycle", "OVERLAPPING_CYCLE", "Choose dates outside the effective or published cycle."));
+    if (overlap) return issue(null, "cycle", "OVERLAPPING_CYCLE", "Choose dates outside the effective or published cycle.");
   }
+}
+
+async function assess(cycle, version, session, now = new Date()) {
+  const errors = version.importIssues.map(({ row, field, code, message }) => issue(row, field, code, message));
+  const rows = version.rows;
+  if (!rows.length) errors.push(issue(null, "rows", "EMPTY_DRAFT", "Add at least one parking row."));
+  const invalidDates = await cycleDateIssue(cycle, session, now);
+  if (invalidDates) errors.push(invalidDates);
   const flats = await Flat.find().select("flatNumber isActive").session(session).lean();
   const slots = await Slot.find().session(session).lean();
   const managed = usesSiddha(slots);
@@ -116,4 +121,4 @@ async function assess(cycle, version, session, now = new Date()) {
   return { issues: errors, resolved, coverage };
 }
 
-module.exports = { assess, issue, manualRows, normalize };
+module.exports = { assess, issue, manualRows, normalize, cycleDateIssue };
